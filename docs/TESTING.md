@@ -100,3 +100,9 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - On-device `SnapshotsFileTest` covers Keystore-encrypted persistence with no plaintext domains on disk, max-10 retention per profile, and cascade deletion on account removal.
 - An emulator UI test verifies `CompareProfilesDialog` renders the `Changed only` toggle and difference summary.
 - Local Gradle execution was skipped per user preference; CI verification runs on GitHub Actions upon pushing Phase 3.
+
+## Phase 4 presets and bulk editing checks (F10, F15)
+
+- Unit tests cover `PresetCodec` round-trip, future schema rejection, secret-key scrubbing, `PresetPlanner.preview` skipping retired fields (`security.googleSafeBrowsing`) and missing catalog IDs with reasons, and `BulkEditCoordinator.execute` reporting `VERIFIED`, `FAILED`, and `SKIPPED` (viewer) independently across targets.
+- An emulator UI test verifies `PresetsDialog` renders curated preset metadata and surfaces skipped reasons after preview.
+- Local Gradle execution was skipped per user preference; CI verification runs on GitHub Actions upon pushing Phase 4.

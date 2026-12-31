@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.dnscompanion.app.accounts.data.BackupCodec
+import org.dnscompanion.app.accounts.data.PresetCodec
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
@@ -19,9 +20,13 @@ import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.BackupImportResult
+import org.dnscompanion.app.accounts.domain.BulkEditCoordinator
+import org.dnscompanion.app.accounts.domain.BulkExecutionSummary
+import org.dnscompanion.app.accounts.domain.BulkTargetPreflight
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConfigurationComparison
 import org.dnscompanion.app.accounts.domain.ConnectAccount
+import org.dnscompanion.app.accounts.domain.CuratedPresets
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
 import org.dnscompanion.app.accounts.domain.GetProfileSetup
@@ -32,6 +37,11 @@ import org.dnscompanion.app.accounts.domain.ManagePrivacyCatalog
 import org.dnscompanion.app.accounts.domain.ManageProfiles
 import org.dnscompanion.app.accounts.domain.MutationCoordinator
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
+import org.dnscompanion.app.accounts.domain.PresetApplier
+import org.dnscompanion.app.accounts.domain.PresetImportResult
+import org.dnscompanion.app.accounts.domain.PresetManifest
+import org.dnscompanion.app.accounts.domain.PresetPlanner
+import org.dnscompanion.app.accounts.domain.PresetPreview
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -136,6 +146,8 @@ class AccountsViewModel(
     private val snapshots: SnapshotRepository? = null,
 ) : ViewModel() {
     private val mutationCoordinator = MutationCoordinator(repository)
+    private val presetApplier = PresetApplier(repository, snapshots)
+    private val bulkCoordinator = BulkEditCoordinator(repository, snapshots)
     private val connectAccount = ConnectAccount(repository)
     private val getActiveProfileDetails = GetActiveProfileDetails(repository)
     private val getProfileSetup = GetProfileSetup(repository)
@@ -389,6 +401,44 @@ class AccountsViewModel(
         val right = repository.readConfigurationForCompare(rightScope).configuration
         return compareConfigurations(left, right)
     }
+
+    internal fun curatedPresets(): List<PresetManifest> = CuratedPresets.all()
+
+    internal fun previewPreset(
+        manifest: PresetManifest,
+        current: ProfileConfiguration,
+        availableBlocklists: Set<String>? = null,
+        availableNatives: Set<String>? = null,
+    ): PresetPreview = PresetPlanner.preview(manifest, current, availableBlocklists, availableNatives)
+
+    internal suspend fun applyPreset(
+        scope: ProfileScope,
+        originLabel: String?,
+        current: ProfileConfiguration,
+        preview: PresetPreview,
+        selectedIndices: Set<Int>,
+    ): RestorationOutcome {
+        requireSelectedProfile(scope)
+        val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+        if (!selected.role.canEditConfiguration()) throw AccountFailure(AccountError.FORBIDDEN)
+        return presetApplier.apply(scope, originLabel, current, preview, selectedIndices)
+    }
+
+    internal fun exportPresetJson(manifest: PresetManifest): String = PresetCodec.exportJson(manifest)
+
+    internal fun importPresetJson(raw: String): PresetImportResult = PresetCodec.importJson(raw)
+
+    internal suspend fun preflightBulkPreset(
+        accountId: AccountId,
+        targets: List<ProfileRef>,
+        manifest: PresetManifest,
+    ): List<BulkTargetPreflight> = bulkCoordinator.preflight(accountId, targets, manifest)
+
+    internal suspend fun executeBulkPreset(
+        accountId: AccountId,
+        targets: List<ProfileRef>,
+        manifest: PresetManifest,
+    ): BulkExecutionSummary = bulkCoordinator.execute(accountId, targets, manifest)
 
     private suspend fun executeSettingUpdate(
         scope: ProfileScope,

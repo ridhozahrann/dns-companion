@@ -95,6 +95,7 @@ internal fun ProfileDetailsScreen(
     onUpdateLogLocation: ((String) -> Unit)? = null,
     onOpenSnapshots: (() -> Unit)? = null,
     onOpenCompare: (() -> Unit)? = null,
+    onOpenPresets: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
@@ -177,6 +178,11 @@ internal fun ProfileDetailsScreen(
                         if (onOpenCompare != null) {
                             TextButton(onClick = onOpenCompare, enabled = !isBusy) {
                                 Text(stringResource(R.string.compare_open))
+                            }
+                        }
+                        if (onOpenPresets != null) {
+                            TextButton(onClick = onOpenPresets, enabled = !isBusy) {
+                                Text(stringResource(R.string.presets_open))
                             }
                         }
                     }

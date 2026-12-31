@@ -65,6 +65,7 @@ fun AccountsScreen(
     onAbout: () -> Unit,
     onOpenDetails: () -> Unit,
     onOpenSetup: () -> Unit = {},
+    onOpenBulk: () -> Unit = {},
 ) {
     if (state.adding) {
         BackHandler { actions.cancelAdding() }
@@ -143,6 +144,14 @@ fun AccountsScreen(
                     enabled = !state.busy && !state.loadingProfiles,
                 ) {
                     Text(stringResource(R.string.create_profile))
+                }
+                if (!profiles.isNullOrEmpty()) {
+                    TextButton(
+                        onClick = onOpenBulk,
+                        enabled = !state.busy && !state.loadingProfiles,
+                    ) {
+                        Text(stringResource(R.string.bulk_open))
+                    }
                 }
                 if (state.selectedProfile != null) {
                     Button(onClick = onOpenDetails, enabled = !state.busy) {

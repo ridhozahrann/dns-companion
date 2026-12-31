@@ -36,6 +36,8 @@ import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.BulkExecutionSummary
+import org.dnscompanion.app.accounts.domain.BulkTargetPreflight
 import org.dnscompanion.app.accounts.domain.ConfigurationComparison
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
@@ -46,8 +48,10 @@ import org.dnscompanion.app.accounts.domain.RestorationOutcome
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
 import org.dnscompanion.app.accounts.ui.AccountsScreen
 import org.dnscompanion.app.accounts.ui.AccountsViewModel
+import org.dnscompanion.app.accounts.ui.BulkEditDialog
 import org.dnscompanion.app.accounts.ui.CatalogState
 import org.dnscompanion.app.accounts.ui.CompareProfilesDialog
+import org.dnscompanion.app.accounts.ui.PresetsDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.ProfileSetupScreen
@@ -71,13 +75,55 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
             modifier = Modifier.padding(insets),
         ) {
             composable(WELCOME) {
+                val state by accounts.state.collectAsStateWithLifecycle()
+                var showBulk by remember { mutableStateOf(false) }
+                var bulkBusy by remember { mutableStateOf(false) }
+                var bulkPreflight by remember { mutableStateOf<List<BulkTargetPreflight>?>(null) }
+                var bulkSummary by remember { mutableStateOf<BulkExecutionSummary?>(null) }
+                val bulkScope = rememberCoroutineScope()
                 AccountsScreen(
-                    state = accounts.state.collectAsStateWithLifecycle().value,
+                    state = state,
                     actions = accounts,
                     onAbout = { navController.navigate(ABOUT) { launchSingleTop = true } },
                     onOpenDetails = { navController.navigate(PROFILE_DETAILS) { launchSingleTop = true } },
                     onOpenSetup = { navController.navigate(PROFILE_SETUP) { launchSingleTop = true } },
+                    onOpenBulk = {
+                        bulkPreflight = null
+                        bulkSummary = null
+                        showBulk = true
+                    },
                 )
+                val activeAccountId = state.workspace?.activeAccountId
+                if (showBulk && activeAccountId != null) {
+                    BulkEditDialog(
+                        profiles = state.activeProfiles?.profiles.orEmpty(),
+                        presets = accounts.curatedPresets(),
+                        preflight = bulkPreflight,
+                        summary = bulkSummary,
+                        busy = bulkBusy,
+                        onPreflight = { targets, manifest ->
+                            bulkBusy = true
+                            bulkScope.launch {
+                                try {
+                                    bulkPreflight = accounts.preflightBulkPreset(activeAccountId, targets, manifest)
+                                } finally {
+                                    bulkBusy = false
+                                }
+                            }
+                        },
+                        onExecute = { targets, manifest ->
+                            bulkBusy = true
+                            bulkScope.launch {
+                                try {
+                                    bulkSummary = accounts.executeBulkPreset(activeAccountId, targets, manifest)
+                                } finally {
+                                    bulkBusy = false
+                                }
+                            }
+                        },
+                        onDismiss = { showBulk = false },
+                    )
+                }
             }
             composable(PROFILE_DETAILS) {
                 val state by accounts.state.collectAsStateWithLifecycle()
@@ -102,6 +148,8 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                     var showCompare by remember(profile.scope) { mutableStateOf(false) }
                     var comparison by remember(profile.scope) { mutableStateOf<ConfigurationComparison?>(null) }
                     var compareError by remember(profile.scope) { mutableStateOf<AccountError?>(null) }
+                    var showPresets by remember(profile.scope) { mutableStateOf(false) }
+                    var presetOutcome by remember(profile.scope) { mutableStateOf<RestorationOutcome?>(null) }
                     val coroutineScope = rememberCoroutineScope()
                     val runMutation: (ProfileSetting?, suspend () -> SettingUpdateOutcome) -> Unit = { setting, call ->
                         if (pendingSetting == null && !busyAction) {
@@ -253,6 +301,10 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                                 comparison = null
                                 compareError = null
                             },
+                            onOpenPresets = {
+                                showPresets = true
+                                presetOutcome = null
+                            },
                         )
                         val readyConfig = (details as? ProfileDetailsState.Ready)?.details?.configuration
                         if (showSnapshots && readyConfig != null) {
@@ -317,6 +369,44 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                                     }
                                 },
                                 onDismiss = { showCompare = false },
+                            )
+                        }
+                        if (showPresets && readyConfig != null) {
+                            PresetsDialog(
+                                presets = accounts.curatedPresets(),
+                                canEdit = profile.role.canEditConfiguration(),
+                                busy = busyAction,
+                                outcome = presetOutcome,
+                                onPreview = { manifest ->
+                                    accounts.previewPreset(manifest, readyConfig)
+                                },
+                                onExportJson = { manifest -> accounts.exportPresetJson(manifest) },
+                                onImportJson = { raw -> accounts.importPresetJson(raw) },
+                                onApply = { preview, selected ->
+                                    busyAction = true
+                                    coroutineScope.launch {
+                                        try {
+                                            val result =
+                                                accounts.applyPreset(
+                                                    profile.scope,
+                                                    account.label,
+                                                    readyConfig,
+                                                    preview,
+                                                    selected,
+                                                )
+                                            presetOutcome = result
+                                            val finalDetails = result.finalDetails
+                                            if (finalDetails != null) {
+                                                details = ProfileDetailsState.Ready(finalDetails)
+                                            }
+                                        } catch (failure: AccountFailure) {
+                                            settingError = failure.error
+                                        } finally {
+                                            busyAction = false
+                                        }
+                                    }
+                                },
+                                onDismiss = { showPresets = false },
                             )
                         }
                     }

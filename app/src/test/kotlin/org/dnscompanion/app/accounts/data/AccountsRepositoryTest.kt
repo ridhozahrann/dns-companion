@@ -229,7 +229,8 @@ class AccountsRepositoryTest {
             assertEquals(schedule, api.recreation)
 
             assertTrue(repository.updateRecreationSchedule(scope, RecreationSchedule("UTC", emptyMap())).verified)
-            assertTrue(api.recreation?.times.orEmpty().isEmpty())
+            val clearedTimes = api.recreation?.times.orEmpty()
+            assertTrue(clearedTimes.isEmpty())
             assertTrue(repository.removeParentalRule(scope, ParentalCatalogKind.SERVICES, "tiktok").verified)
             assertTrue(api.parentalServices.isEmpty())
         }

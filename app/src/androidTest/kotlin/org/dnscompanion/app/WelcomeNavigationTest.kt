@@ -18,7 +18,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.CuratedPresets
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.PresetPlanner
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -39,6 +41,7 @@ import org.dnscompanion.app.accounts.domain.compareConfigurations
 import org.dnscompanion.app.accounts.ui.CatalogState
 import org.dnscompanion.app.accounts.ui.CompareProfilesDialog
 import org.dnscompanion.app.accounts.ui.LogLocationDialog
+import org.dnscompanion.app.accounts.ui.PresetsDialog
 import org.dnscompanion.app.accounts.ui.ProfileActionDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
@@ -395,5 +398,33 @@ class WelcomeNavigationTest {
 
         compose.onNodeWithText(compose.activity.getString(R.string.compare_changed_only)).assertIsDisplayed()
         compose.onNode(isToggleable()).assertIsDisplayed()
+    }
+
+    @Test
+    fun presetsDialogShowsCuratedPresetsAndSkippedReasons() {
+        val presets = CuratedPresets.all()
+        val config = ProfileConfiguration(ProfileScope(AccountId("a"), ProfileId("p1")), "Home")
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    PresetsDialog(
+                        presets = presets,
+                        canEdit = true,
+                        busy = false,
+                        outcome = null,
+                        onPreview = { PresetPlanner.preview(it, config) },
+                        onExportJson = { "{}" },
+                        onImportJson = { error("Not exercised") },
+                        onApply = { _, _ -> },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText(presets.first().title).assertIsDisplayed()
+        val previewLabel = compose.activity.getString(R.string.snapshots_restore_preview)
+        compose.onNodeWithText(previewLabel).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.presets_skipped_heading, 1)).assertIsDisplayed()
     }
 }
