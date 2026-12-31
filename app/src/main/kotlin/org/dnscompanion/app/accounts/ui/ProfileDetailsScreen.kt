@@ -32,6 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -142,6 +143,7 @@ internal fun ProfileDetailsScreen(
     var allowlistSortAz by remember(profile.scope) { mutableStateOf(false) }
     var denylistSortAz by remember(profile.scope) { mutableStateOf(false) }
     var settingsSearch by remember(profile.scope) { mutableStateOf("") }
+    var showEnabledOnly by remember(profile.scope, activeCategory) { mutableStateOf(false) }
     var addDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
     var replaceDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
     var showAddRewrite by remember { mutableStateOf(false) }
@@ -414,6 +416,8 @@ internal fun ProfileDetailsScreen(
                         denylistSortAz = denylistSortAz,
                         onAllowlistSortAzChange = { allowlistSortAz = it },
                         onDenylistSortAzChange = { denylistSortAz = it },
+                        showEnabledOnly = showEnabledOnly,
+                        onShowEnabledOnlyChange = { showEnabledOnly = it },
                         onOpenAddDomain = { addDomainKind = it },
                         onOpenReplaceDomain = { replaceDomainKind = it },
                         onToggleDomainRule = onToggleDomainRule,
@@ -833,6 +837,8 @@ private fun LazyListScope.configurationCategoryDetail(
     denylistSortAz: Boolean = false,
     onAllowlistSortAzChange: (Boolean) -> Unit = {},
     onDenylistSortAzChange: (Boolean) -> Unit = {},
+    showEnabledOnly: Boolean = false,
+    onShowEnabledOnlyChange: (Boolean) -> Unit = {},
     onOpenAddDomain: (DomainListKind) -> Unit,
     onOpenReplaceDomain: (DomainListKind) -> Unit,
     onToggleDomainRule: ((DomainListKind, String, Boolean) -> Unit)?,
@@ -865,8 +871,42 @@ private fun LazyListScope.configurationCategoryDetail(
                     }
                 }
             }
-            val groupSettings = ProfileSetting.entries.filter { it.group == group }
-            itemsIndexed(groupSettings) { index, setting ->
+            val allGroupSettings = ProfileSetting.entries.filter { it.group == group }
+            item {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilterChip(
+                        selected = !showEnabledOnly,
+                        onClick = { onShowEnabledOnlyChange(false) },
+                        label = { Text(stringResource(R.string.config_filter_all_settings)) },
+                    )
+                    FilterChip(
+                        selected = showEnabledOnly,
+                        onClick = { onShowEnabledOnlyChange(true) },
+                        label = { Text(stringResource(R.string.config_filter_enabled_only)) },
+                    )
+                }
+            }
+            val groupSettings =
+                if (showEnabledOnly) {
+                    allGroupSettings.filter { config.settings[it] == true }
+                } else {
+                    allGroupSettings
+                }
+            if (groupSettings.isEmpty() && showEnabledOnly) {
+                item {
+                    DashboardSectionCard(contentPadding = 12.dp) {
+                        Text(
+                            stringResource(R.string.config_filter_no_enabled),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            itemsIndexed(groupSettings, key = { _, setting -> setting.name }) { index, setting ->
                 val current = config.settings[setting]
                 val isPreview =
                     setting == ProfileSetting.DATA_DROP ||
@@ -1030,6 +1070,7 @@ private fun LazyListScope.configurationCategoryDetail(
                     onFilterModeChange = onAllowlistFilterChange,
                     sortAlphabetically = allowlistSortAz,
                     onSortChange = onAllowlistSortAzChange,
+                    oppositeRules = config.denylist,
                 )
             R.string.config_denylist ->
                 domainListSection(
@@ -1047,6 +1088,7 @@ private fun LazyListScope.configurationCategoryDetail(
                     onFilterModeChange = onDenylistFilterChange,
                     sortAlphabetically = denylistSortAz,
                     onSortChange = onDenylistSortAzChange,
+                    oppositeRules = config.allowlist,
                 )
             R.string.config_rewrites ->
                 rewritesSection(

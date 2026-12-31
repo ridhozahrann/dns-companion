@@ -45,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -75,8 +77,27 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.ui.label
 import java.text.NumberFormat
+
+internal val LocalProfileColorTags = compositionLocalOf<Map<String, ProfileColorTag>> { emptyMap() }
+
+internal fun profileTagStorageKey(scope: ProfileScope): String = "${scope.accountId.value}:${scope.profileId.value}"
+
+@Composable
+internal fun resolveProfileTagColors(scope: ProfileScope): Pair<Color, Color> {
+    val tags = LocalProfileColorTags.current
+    val tag = tags[profileTagStorageKey(scope)] ?: ProfileColorTag.NONE
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val container =
+        (if (isDark) tag.darkContainer else tag.lightContainer)
+            ?: MaterialTheme.colorScheme.primaryContainer
+    val content =
+        (if (isDark) tag.darkContent else tag.lightContent)
+            ?: MaterialTheme.colorScheme.onPrimaryContainer
+    return container to content
+}
 
 @Composable
 internal fun DashboardSectionCard(
@@ -205,10 +226,11 @@ internal fun ProfileHeaderCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val (badgeContainer, badgeContent) = resolveProfileTagColors(profile.scope)
             TonalIconBadge(
                 iconRes = R.drawable.ic_ui_shield,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                containerColor = badgeContainer,
+                contentColor = badgeContent,
                 size = 44.dp,
                 iconSize = 22.dp,
             )
@@ -517,8 +539,11 @@ internal fun CompactProfileBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val (badgeContainer, badgeContent) = resolveProfileTagColors(profile.scope)
                     TonalIconBadge(
                         iconRes = R.drawable.ic_ui_shield,
+                        containerColor = badgeContainer,
+                        contentColor = badgeContent,
                         size = 34.dp,
                         iconSize = 18.dp,
                     )

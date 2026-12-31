@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -35,9 +36,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
@@ -103,6 +107,7 @@ private sealed interface RecentBlockedState {
     data object Failed : RecentBlockedState
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomePage(
     state: AccountsUiState,
@@ -133,6 +138,30 @@ internal fun HomePage(
 ) {
     val account = state.workspace?.activeAccount
     val profile = state.selectedProfile
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var refreshEpoch by remember(profile?.scope) { mutableIntStateOf(0) }
+    var isRefreshing by remember(profile?.scope) { mutableStateOf(false) }
+    val useCached = refreshEpoch == 0
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = {
+            if (!isRefreshing) {
+                isRefreshing = true
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (profile != null) {
+                    refreshEpoch++
+                } else {
+                    onRetry()
+                }
+                scope.launch {
+                    delay(450)
+                    isRefreshing = false
+                }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -151,11 +180,12 @@ internal fun HomePage(
                     enabled = !state.busy,
                     onQuickSwitch = onQuickSwitchProfile,
                 )
+                key(refreshEpoch) {
                 if (readConfigSummary != null) {
                     ProfileHealthChipsRow(
                         profile = profile,
                         readConfigSummary = readConfigSummary,
-                        cachedConfig = cachedConfig,
+                        cachedConfig = if (useCached) cachedConfig else null,
                         onLoaded = onConfigLoaded,
                         onOpenConfig = onConfig,
                     )
@@ -170,7 +200,7 @@ internal fun HomePage(
                             profile = profile,
                             readAnalytics = readAnalytics,
                             onViewAnalytics = onAnalytics,
-                            cachedEntries = cachedOverview,
+                            cachedEntries = if (useCached) cachedOverview else null,
                             onLoaded = onOverviewLoaded,
                             modifier = Modifier.weight(1f),
                         )
@@ -179,7 +209,7 @@ internal fun HomePage(
                             readRecentBlocked = readRecentBlocked,
                             onAllowDomain = onAllowDomain,
                             onViewAllBlocked = onViewBlockedLogs,
-                            cachedEntries = cachedRecentBlocked,
+                            cachedEntries = if (useCached) cachedRecentBlocked else null,
                             onLoaded = onRecentBlockedLoaded,
                             onShowMessage = onShowMessage,
                             modifier = Modifier.weight(1f),
@@ -190,7 +220,7 @@ internal fun HomePage(
                         profile = profile,
                         readAnalytics = readAnalytics,
                         onViewAnalytics = onAnalytics,
-                        cachedEntries = cachedOverview,
+                        cachedEntries = if (useCached) cachedOverview else null,
                         onLoaded = onOverviewLoaded,
                     )
                     if (readRecentBlocked != null) {
@@ -199,7 +229,7 @@ internal fun HomePage(
                             readRecentBlocked = readRecentBlocked,
                             onAllowDomain = onAllowDomain,
                             onViewAllBlocked = onViewBlockedLogs,
-                            cachedEntries = cachedRecentBlocked,
+                            cachedEntries = if (useCached) cachedRecentBlocked else null,
                             onLoaded = onRecentBlockedLoaded,
                             onShowMessage = onShowMessage,
                         )
@@ -210,9 +240,10 @@ internal fun HomePage(
                         profile = profile,
                         readTopReasons = readTopReasons,
                         onViewAnalytics = onAnalytics,
-                        cachedEntries = cachedTopReasons,
+                        cachedEntries = if (useCached) cachedTopReasons else null,
                         onLoaded = onTopReasonsLoaded,
                     )
+                }
                 }
                 GroupLabel(R.string.home_quick_actions)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -278,6 +309,7 @@ internal fun HomePage(
                 )
             }
         }
+    }
     }
 }
 

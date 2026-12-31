@@ -512,4 +512,25 @@
     <string name="logs_reason_parental_hint">Blocked by your Parental controls rules.</string>
     <string name="logs_reason_denylist_hint">Blocked explicitly by your profile Denylist.</string>
     <string name="logs_reason_open_category">Open %1$s</string>
+    <string name="config_conflict_exact_allowlist">Also in Allowlist (allow wins)</string>
+    <string name="config_conflict_exact_denylist">Also in Denylist (allow wins)</string>
+    <string name="config_conflict_parent_allowlist">Parent %1$s in Allowlist (allow wins)</string>
+    <string name="config_conflict_parent_denylist">Parent %1$s in Denylist</string>
+    <string name="config_conflict_inactive_suffix"> · paused</string>
+    <string name="config_domain_removed_undo">Removed %1$s</string>
+    <string name="config_domain_disabled_undo">Disabled %1$s</string>
+    <string name="action_undo">Undo</string>
+    <string name="config_filter_enabled_only">Enabled only</string>
+    <string name="config_filter_all_settings">All settings</string>
+    <string name="config_filter_no_enabled">No settings are currently enabled in this group.</string>
+    <string name="logs_back_to_top">Back to top</string>
+    <string name="logs_new_entries">↑ %1$d new · Top</string>
+    <string name="profile_tag_title">Profile color tag</string>
+    <string name="profile_tag_none">Default</string>
+    <string name="profile_tag_blue">Blue</string>
+    <string name="profile_tag_teal">Teal</string>
+    <string name="profile_tag_amber">Amber</string>
+    <string name="profile_tag_coral">Coral</string>
+    <string name="profile_tag_purple">Purple</string>
+    <string name="profile_tag_hint">Local only — helps distinguish profiles at a glance.</string>
 </resources>

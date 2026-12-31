@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -54,7 +55,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -572,16 +576,35 @@ internal fun LogsTab(
     val live = liveJob != null
     val canFilter = !loading && !clearing && !live
     val entries = if (live) liveEntries else page?.entries.orEmpty()
-    PullToRefreshBox(
-        isRefreshing = loading && !clearing,
-        onRefresh = { if (canFilter) load(newQuery()) },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        LazyColumn(
-            Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    val listState = rememberLazyListState()
+    val focusManager = LocalFocusManager.current
+    val showJumpToTop by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 4 }
+    }
+    var seenCountAtScroll by remember(live) { mutableIntStateOf(entries.size) }
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            focusManager.clearFocus()
+        }
+    }
+    LaunchedEffect(showJumpToTop, live) {
+        if (!showJumpToTop) {
+            seenCountAtScroll = entries.size
+        }
+    }
+    val newWhileScrolled = if (live && showJumpToTop) (entries.size - seenCountAtScroll).coerceAtLeast(0) else 0
+    Box(modifier = Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = loading && !clearing,
+            onRefresh = { if (canFilter) load(newQuery()) },
+            modifier = Modifier.fillMaxSize(),
         ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             item { PageHeading(R.string.logs_open) }
             item {
                 CompactProfileBar(
@@ -763,6 +786,34 @@ internal fun LogsTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        }
+        AnimatedVisibility(
+            visible = showJumpToTop,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 16.dp),
+        ) {
+            FilledTonalButton(
+                onClick = {
+                    scope.launch {
+                        listState.animateScrollToItem(0)
+                    }
+                },
+                shape = RoundedCornerShape(100),
+            ) {
+                Text(
+                    text =
+                        if (newWhileScrolled > 0) {
+                            stringResource(R.string.logs_new_entries, newWhileScrolled)
+                        } else {
+                            "↑ " + stringResource(R.string.logs_back_to_top)
+                        },
                 )
             }
         }

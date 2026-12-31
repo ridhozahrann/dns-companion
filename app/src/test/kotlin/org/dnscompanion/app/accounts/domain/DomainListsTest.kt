@@ -50,4 +50,26 @@ class DomainListsTest {
         assertNull(DomainNormalizer.rootDomainHint("example.com"))
         assertNull(DomainNormalizer.rootDomainHint("zip"))
     }
+
+    @Test
+    fun detectsExactAndParentDomainConflicts() {
+        val opposite =
+            indexDomainRulesById(
+                listOf(
+                    ProfileRule("example.com", active = true),
+                    ProfileRule("paused.org", active = false),
+                ),
+            )
+        val exact = findDomainListConflict("Example.COM", opposite)
+        assertEquals(DomainListConflict("example.com", DomainConflictMatch.EXACT, true), exact)
+
+        val parent = findDomainListConflict("ads.tracker.example.com", opposite)
+        assertEquals(DomainListConflict("example.com", DomainConflictMatch.PARENT, true), parent)
+
+        val paused = findDomainListConflict("sub.paused.org", opposite)
+        assertEquals(DomainListConflict("paused.org", DomainConflictMatch.PARENT, false), paused)
+
+        assertNull(findDomainListConflict("unrelated.net", opposite))
+        assertNull(findDomainListConflict("example.com", indexDomainRulesById(null)))
+    }
 }

@@ -24,4 +24,15 @@ class AppearanceSettingsTest {
         assertFalse(defaults.amoledBlack)
         assertTrue(defaults.dynamicColor)
     }
+
+    @Test
+    fun profileColorTagFromStorageHandlesValidAndUnknownValues() {
+        assertEquals(ProfileColorTag.NONE, ProfileColorTag.fromStorage(null))
+        assertEquals(ProfileColorTag.NONE, ProfileColorTag.fromStorage("unknown"))
+        assertEquals(ProfileColorTag.BLUE, ProfileColorTag.fromStorage("blue"))
+        assertEquals(ProfileColorTag.TEAL, ProfileColorTag.fromStorage("teal"))
+        assertEquals(ProfileColorTag.AMBER, ProfileColorTag.fromStorage("amber"))
+        assertEquals(ProfileColorTag.CORAL, ProfileColorTag.fromStorage("coral"))
+        assertEquals(ProfileColorTag.PURPLE, ProfileColorTag.fromStorage("purple"))
+    }
 }

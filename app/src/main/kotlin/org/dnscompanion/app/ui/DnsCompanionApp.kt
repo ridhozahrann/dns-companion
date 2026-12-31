@@ -8,15 +8,22 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -28,11 +35,14 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,9 +54,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -103,6 +119,7 @@ fun DnsCompanionApp(
     shortcutAction: String? = null,
     onShortcutConsumed: () -> Unit = {},
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val state by accounts.state.collectAsStateWithLifecycle()
@@ -110,6 +127,8 @@ fun DnsCompanionApp(
     val tab = DashboardTab.entries.firstOrNull { it.route == route }
     val snackbarHostState = remember { SnackbarHostState() }
     val uiScope = rememberCoroutineScope()
+    val undoLabel = stringResource(R.string.action_undo)
+    var profileColorTags by remember { mutableStateOf(AppearancePreferences.loadProfileTags(context)) }
     var writeInProgress by remember { mutableStateOf(false) }
     var pendingMoreTool by remember { mutableStateOf<MoreTool?>(null) }
     var pendingLogsBlockedFilter by remember { mutableStateOf(false) }
@@ -134,6 +153,30 @@ fun DnsCompanionApp(
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(message)
         }
+    }
+    val showUndo: (String, () -> Unit) -> Unit = { message, onUndo ->
+        uiScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result =
+                snackbarHostState.showSnackbar(
+                    message = message,
+                    actionLabel = undoLabel,
+                    duration = SnackbarDuration.Short,
+                )
+            if (result == SnackbarResult.ActionPerformed) {
+                onUndo()
+            }
+        }
+    }
+    val updateProfileTag: (ProfileScope, ProfileColorTag) -> Unit = { scope, tag ->
+        val key = profileTagStorageKey(scope)
+        AppearancePreferences.saveProfileTag(context, key, tag)
+        profileColorTags =
+            if (tag == ProfileColorTag.NONE) {
+                profileColorTags - key
+            } else {
+                profileColorTags + (key to tag)
+            }
     }
     val loadDevices: suspend (ProfileRef) -> List<AnalyticsEntry> = { target ->
         val now = Instant.now()
@@ -172,8 +215,9 @@ fun DnsCompanionApp(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+    CompositionLocalProvider(LocalProfileColorTags provides profileColorTags) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (tab != null) {
@@ -290,6 +334,7 @@ fun DnsCompanionApp(
                             onQuickSwitchProfile = quickSwitchCallback,
                             initialCategoryRes = pendingConfigCategory,
                             onInitialCategoryConsumed = { pendingConfigCategory = null },
+                            onShowUndo = showUndo,
                         ) { writeInProgress = it }
                     }
                 }
@@ -346,6 +391,8 @@ fun DnsCompanionApp(
                                 recentBlockedCache.clear()
                                 homeConfigCache.clear()
                                 homeTopReasonsCache.clear()
+                                AppearancePreferences.clearProfileTags(context)
+                                profileColorTags = emptyMap()
                                 selectTab(DashboardTab.HOME)
                             },
                             appearance = appearance,
@@ -392,12 +439,14 @@ fun DnsCompanionApp(
                     showProfileSwitcher = false
                     accounts.selectProfile(scope)
                 },
+                onUpdateTag = updateProfileTag,
                 onManageAll = {
                     showProfileSwitcher = false
                     selectProfile()
                 },
             )
         }
+    }
     }
     BackHandler(enabled = writeInProgress) { }
 }
@@ -407,8 +456,11 @@ private fun ProfileQuickSwitcherSheet(
     profiles: List<ProfileRef>,
     selectedScope: ProfileScope?,
     onSelect: (ProfileScope) -> Unit,
+    onUpdateTag: (ProfileScope, ProfileColorTag) -> Unit,
     onManageAll: () -> Unit,
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tags = LocalProfileColorTags.current
     Column(
         modifier =
             Modifier
@@ -425,6 +477,8 @@ private fun ProfileQuickSwitcherSheet(
         DashboardSectionCard(contentPadding = 0.dp) {
             profiles.forEachIndexed { index, target ->
                 val isSelected = target.scope == selectedScope
+                val (tagContainer, tagContent) = resolveProfileTagColors(target.scope)
+                val hasCustomTag = tags.containsKey(profileTagStorageKey(target.scope))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -440,16 +494,16 @@ private fun ProfileQuickSwitcherSheet(
                                     target.scope.profileId.value,
                                 ),
                             iconContainerColor =
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                when {
+                                    hasCustomTag -> tagContainer
+                                    isSelected -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
                                 },
                             iconContentColor =
-                                if (isSelected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                when {
+                                    hasCustomTag -> tagContent
+                                    isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 },
                             onClick = { onSelect(target.scope) },
                         )
@@ -460,6 +514,72 @@ private fun ProfileQuickSwitcherSheet(
                         modifier = Modifier.padding(start = 70.dp, end = 16.dp),
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                     )
+                }
+            }
+        }
+        if (selectedScope != null) {
+            val activeTag = tags[profileTagStorageKey(selectedScope)] ?: ProfileColorTag.NONE
+            DashboardSectionCard(contentPadding = 12.dp) {
+                Text(
+                    stringResource(R.string.profile_tag_title),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    stringResource(R.string.profile_tag_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ProfileColorTag.entries.forEach { tag ->
+                        val selected = tag == activeTag
+                        val label =
+                            stringResource(
+                                when (tag) {
+                                    ProfileColorTag.NONE -> R.string.profile_tag_none
+                                    ProfileColorTag.BLUE -> R.string.profile_tag_blue
+                                    ProfileColorTag.TEAL -> R.string.profile_tag_teal
+                                    ProfileColorTag.AMBER -> R.string.profile_tag_amber
+                                    ProfileColorTag.CORAL -> R.string.profile_tag_coral
+                                    ProfileColorTag.PURPLE -> R.string.profile_tag_purple
+                                },
+                            )
+                        val swatchColor =
+                            (if (isDark) tag.darkContent else tag.lightContent)
+                                ?: MaterialTheme.colorScheme.primary
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable(role = Role.RadioButton) { onUpdateTag(selectedScope, tag) }
+                                    .semantics { contentDescription = label },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColor.copy(alpha = if (tag == ProfileColorTag.NONE) 0.25f else 1f))
+                                        .border(
+                                            border =
+                                                BorderStroke(
+                                                    width = if (selected) 3.dp else 1.dp,
+                                                    color =
+                                                        if (selected) {
+                                                            MaterialTheme.colorScheme.onSurface
+                                                        } else {
+                                                            MaterialTheme.colorScheme.outlineVariant
+                                                        },
+                                                ),
+                                            shape = CircleShape,
+                                        ),
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -118,6 +118,48 @@ fun computeDomainListDiff(
     return DomainListDiff(added = added, removed = removed, updated = updated)
 }
 
+enum class DomainConflictMatch {
+    EXACT,
+    PARENT,
+}
+
+data class DomainListConflict(
+    val matchedDomain: String,
+    val match: DomainConflictMatch,
+    val oppositeActive: Boolean,
+)
+
+fun indexDomainRulesById(rules: List<ProfileRule>?): Map<String, Boolean> =
+    rules.orEmpty().associate { it.id.lowercase(Locale.ROOT) to (it.active == true) }
+
+fun findDomainListConflict(
+    domainId: String,
+    oppositeIndex: Map<String, Boolean>,
+): DomainListConflict? {
+    if (oppositeIndex.isEmpty()) return null
+    val normalized = domainId.trim().trimEnd('.').lowercase(Locale.ROOT)
+    oppositeIndex[normalized]?.let { active ->
+        return DomainListConflict(
+            matchedDomain = normalized,
+            match = DomainConflictMatch.EXACT,
+            oppositeActive = active,
+        )
+    }
+    var dot = normalized.indexOf('.')
+    while (dot >= 0 && dot < normalized.lastIndex) {
+        val parent = normalized.substring(dot + 1)
+        oppositeIndex[parent]?.let { active ->
+            return DomainListConflict(
+                matchedDomain = parent,
+                match = DomainConflictMatch.PARENT,
+                oppositeActive = active,
+            )
+        }
+        dot = normalized.indexOf('.', dot + 1)
+    }
+    return null
+}
+
 class ManageDomainLists(
     private val repository: AccountRepository,
 ) {

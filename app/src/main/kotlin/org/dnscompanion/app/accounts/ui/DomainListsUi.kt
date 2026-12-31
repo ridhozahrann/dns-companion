@@ -29,6 +29,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,12 +42,16 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.DomainConflictMatch
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.DomainNormalizer
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.computeDomainListDiff
+import org.dnscompanion.app.accounts.domain.findDomainListConflict
+import org.dnscompanion.app.accounts.domain.indexDomainRulesById
 import org.dnscompanion.app.ui.DashboardSectionCard
 import org.dnscompanion.app.ui.StatusPill
 import java.util.Locale
@@ -68,6 +73,7 @@ internal fun LazyListScope.domainListSection(
     onFilterModeChange: (DomainFilterMode) -> Unit = {},
     sortAlphabetically: Boolean = false,
     onSortChange: (Boolean) -> Unit = {},
+    oppositeRules: List<ProfileRule>? = null,
 ) {
     item {
         DashboardSectionCard(contentPadding = 12.dp) {
@@ -156,6 +162,7 @@ internal fun LazyListScope.domainListSection(
             }?.let { list ->
                 if (sortAlphabetically) list.sortedBy { it.id.lowercase(Locale.ROOT) } else list
             }
+    val oppositeIndex = indexDomainRulesById(oppositeRules)
     when {
         filtered == null ->
             item {
@@ -174,12 +181,25 @@ internal fun LazyListScope.domainListSection(
                 }
             }
         else ->
-            items(filtered) { rule ->
+            items(filtered, key = { it.id }) { rule ->
                 val context = LocalContext.current
                 val haptics = LocalHapticFeedback.current
                 val rootHint = remember(rule.id) { DomainNormalizer.rootDomainHint(rule.id) }
+                val conflict =
+                    remember(rule.id, oppositeIndex) {
+                        findDomainListConflict(rule.id, oppositeIndex)
+                    }
                 var copied by remember(rule.id) { mutableStateOf(false) }
-                DashboardSectionCard(contentPadding = 12.dp) {
+                LaunchedEffect(copied) {
+                    if (copied) {
+                        delay(1500)
+                        copied = false
+                    }
+                }
+                DashboardSectionCard(
+                    modifier = Modifier.animateItem(),
+                    contentPadding = 12.dp,
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -213,6 +233,41 @@ internal fun LazyListScope.domainListSection(
                                         text = stringResource(R.string.config_root_domain_badge, rootHint),
                                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (conflict != null) {
+                                    val baseText =
+                                        when (kind to conflict.match) {
+                                            DomainListKind.ALLOWLIST to DomainConflictMatch.EXACT ->
+                                                stringResource(R.string.config_conflict_exact_denylist)
+                                            DomainListKind.DENYLIST to DomainConflictMatch.EXACT ->
+                                                stringResource(R.string.config_conflict_exact_allowlist)
+                                            DomainListKind.ALLOWLIST to DomainConflictMatch.PARENT ->
+                                                stringResource(R.string.config_conflict_parent_denylist, conflict.matchedDomain)
+                                            else ->
+                                                stringResource(R.string.config_conflict_parent_allowlist, conflict.matchedDomain)
+                                        }
+                                    val conflictText =
+                                        if (!conflict.oppositeActive) {
+                                            baseText + stringResource(R.string.config_conflict_inactive_suffix)
+                                        } else {
+                                            baseText
+                                        }
+                                    StatusPill(
+                                        text = conflictText,
+                                        iconRes = R.drawable.ic_ui_info,
+                                        containerColor =
+                                            if (conflict.oppositeActive) {
+                                                MaterialTheme.colorScheme.errorContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            },
+                                        contentColor =
+                                            if (conflict.oppositeActive) {
+                                                MaterialTheme.colorScheme.onErrorContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            },
                                     )
                                 }
                             }
