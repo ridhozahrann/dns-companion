@@ -8,6 +8,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.dnscompanion.app.accounts.domain.ALLOWED_LOG_LOCATIONS
+import org.dnscompanion.app.accounts.domain.ALLOWED_RETENTION_SECONDS
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
@@ -172,6 +174,25 @@ internal interface ProfilesApi {
         scope: ProfileScope,
         credential: AccountCredential,
         rewriteId: String,
+    )
+
+    suspend fun updateSettingsBoolean(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    )
+
+    suspend fun updateLogRetention(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        retentionSeconds: Long,
+    )
+
+    suspend fun updateLogLocation(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        location: String,
     )
 
     suspend fun createProfile(
@@ -565,6 +586,44 @@ internal class AccountsRepository(
                 verified = false,
             )
         }
+    }
+
+    override suspend fun updateSettingsBoolean(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult {
+        if (setting.group != ProfileGroup.SETTINGS) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        return executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updateSettingsBoolean(scope, credential, setting, enabled) },
+            verify = { configuration -> configuration.settings[setting] == enabled },
+        )
+    }
+
+    override suspend fun updateLogRetention(
+        scope: ProfileScope,
+        retentionSeconds: Long,
+    ): SettingUpdateResult {
+        if (retentionSeconds !in ALLOWED_RETENTION_SECONDS) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        return executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updateLogRetention(scope, credential, retentionSeconds) },
+            verify = { configuration -> configuration.retentionSeconds == retentionSeconds },
+        )
+    }
+
+    override suspend fun updateLogLocation(
+        scope: ProfileScope,
+        location: String,
+    ): SettingUpdateResult {
+        val normalized = location.trim().lowercase()
+        if (normalized !in ALLOWED_LOG_LOCATIONS) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        return executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updateLogLocation(scope, credential, normalized) },
+            verify = { configuration -> configuration.logLocation == normalized },
+        )
     }
 
     private fun catalogSelection(

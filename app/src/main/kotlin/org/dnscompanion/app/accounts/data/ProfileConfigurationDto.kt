@@ -62,6 +62,26 @@ internal fun ProfileSetting.parentalApiField(): String? =
         else -> null
     }
 
+internal data class SettingsPatchTarget(
+    val pathSegments: List<String>,
+    val field: String,
+)
+
+internal fun ProfileSetting.settingsApiTarget(): SettingsPatchTarget? =
+    when (this) {
+        ProfileSetting.LOGGING -> SettingsPatchTarget(listOf("settings", "logs"), "enabled")
+        ProfileSetting.OMIT_LOG_IP -> SettingsPatchTarget(listOf("settings", "logs", "drop"), "ip")
+        ProfileSetting.OMIT_LOG_DOMAIN -> SettingsPatchTarget(listOf("settings", "logs", "drop"), "domain")
+        ProfileSetting.EDNS_SUBNET -> SettingsPatchTarget(listOf("settings", "performance"), "ecs")
+        ProfileSetting.CACHE_BOOST -> SettingsPatchTarget(listOf("settings", "performance"), "cacheBoost")
+        ProfileSetting.CNAME_FLATTENING -> SettingsPatchTarget(listOf("settings", "performance"), "cnameFlattening")
+        ProfileSetting.BLOCK_PAGE -> SettingsPatchTarget(listOf("settings", "blockPage"), "enabled")
+        ProfileSetting.BYPASS_AGE_VERIFICATION -> SettingsPatchTarget(listOf("settings"), "bav")
+        ProfileSetting.WEB3 -> SettingsPatchTarget(listOf("settings"), "web3")
+        ProfileSetting.CSAM -> SettingsPatchTarget(listOf("settings"), "csam")
+        else -> null
+    }
+
 internal fun encodeRecreationPatch(schedule: RecreationSchedule): String =
     buildJsonObject {
         put(

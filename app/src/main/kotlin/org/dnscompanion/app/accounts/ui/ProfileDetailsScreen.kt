@@ -90,6 +90,9 @@ internal fun ProfileDetailsScreen(
     onAddRewrite: ((List<ProfileRewrite>, String, String) -> Unit)? = null,
     onReplaceRewrite: ((List<ProfileRewrite>, String, String, String) -> Unit)? = null,
     onRemoveRewrite: ((String) -> Unit)? = null,
+    onToggleSettings: ((ProfileSetting, Boolean) -> Unit)? = null,
+    onUpdateRetention: ((Long) -> Unit)? = null,
+    onUpdateLogLocation: ((String) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
@@ -101,6 +104,8 @@ internal fun ProfileDetailsScreen(
     var replaceDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
     var showAddRewrite by remember { mutableStateOf(false) }
     var editingRewrite by remember { mutableStateOf<ProfileRewrite?>(null) }
+    var showRetentionDialog by remember { mutableStateOf(false) }
+    var showLocationDialog by remember { mutableStateOf(false) }
     val isBusy = pendingSetting != null || busyAction
     val ready = state as? ProfileDetailsState.Ready
     val configuration = ready?.details?.configuration
@@ -179,6 +184,7 @@ internal fun ProfileDetailsScreen(
                 onToggleSecurity = onToggleSecurity,
                 onTogglePrivacy = onTogglePrivacy,
                 onToggleParental = onToggleParental,
+                onToggleSettings = onToggleSettings,
                 onOpenPicker = { kind ->
                     pickerKind = kind
                     val catalog = if (kind == PrivacyCatalogKind.BLOCKLISTS) blocklistCatalog else nativeCatalog
@@ -215,10 +221,44 @@ internal fun ProfileDetailsScreen(
                 onOpenEditRewrite = { editingRewrite = it },
                 onRemoveRewrite = onRemoveRewrite,
                 canEditRewrites = onAddRewrite != null && onReplaceRewrite != null && onRemoveRewrite != null,
+                onOpenRetention =
+                    if (onUpdateRetention != null) {
+                        { showRetentionDialog = true }
+                    } else {
+                        null
+                    },
+                onOpenLocation =
+                    if (onUpdateLogLocation != null) {
+                        { showLocationDialog = true }
+                    } else {
+                        null
+                    },
             ) { section ->
                 expanded = if (section in expanded) expanded - section else expanded + section
             }
         }
+    }
+    if (showRetentionDialog && configuration != null && onUpdateRetention != null) {
+        LogRetentionDialog(
+            currentSeconds = configuration.retentionSeconds,
+            busy = isBusy,
+            onConfirm = { seconds ->
+                showRetentionDialog = false
+                onUpdateRetention(seconds)
+            },
+            onDismiss = { showRetentionDialog = false },
+        )
+    }
+    if (showLocationDialog && configuration != null && onUpdateLogLocation != null) {
+        LogLocationDialog(
+            currentLocation = configuration.logLocation,
+            busy = isBusy,
+            onConfirm = { location ->
+                showLocationDialog = false
+                onUpdateLogLocation(location)
+            },
+            onDismiss = { showLocationDialog = false },
+        )
     }
     if ((showAddRewrite || editingRewrite != null) && configuration != null) {
         val currentRewrites = configuration.rewrites.orEmpty()
@@ -340,6 +380,7 @@ private fun LazyListScope.configurationSections(
     onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)?,
     onTogglePrivacy: ((ProfileSetting, Boolean) -> Unit)?,
     onToggleParental: ((ProfileSetting, Boolean) -> Unit)?,
+    onToggleSettings: ((ProfileSetting, Boolean) -> Unit)?,
     onOpenPicker: (PrivacyCatalogKind) -> Unit,
     onRemovePrivacyItem: ((PrivacyCatalogKind, String) -> Unit)?,
     onOpenParentalPicker: (ParentalCatalogKind) -> Unit,
@@ -359,6 +400,8 @@ private fun LazyListScope.configurationSections(
     onOpenEditRewrite: (ProfileRewrite) -> Unit,
     onRemoveRewrite: ((String) -> Unit)?,
     canEditRewrites: Boolean,
+    onOpenRetention: (() -> Unit)?,
+    onOpenLocation: (() -> Unit)?,
     onToggle: (Int) -> Unit,
 ) {
     ProfileGroup.entries.forEach { group ->
@@ -382,7 +425,7 @@ private fun LazyListScope.configurationSections(
                             ProfileGroup.SECURITY -> onToggleSecurity
                             ProfileGroup.PRIVACY -> onTogglePrivacy
                             ProfileGroup.PARENTAL -> onToggleParental
-                            else -> null
+                            ProfileGroup.SETTINGS -> onToggleSettings
                         }
                     if (profileRole.canEditConfiguration() && current != null && toggle != null) {
                         SettingSwitchRow(
@@ -462,16 +505,35 @@ private fun LazyListScope.configurationSections(
                         }
                     }
                     ProfileGroup.SETTINGS -> {
+                        val canEdit = profileRole.canEditConfiguration()
                         item {
                             ValueRow(
                                 stringResource(R.string.config_retention),
                                 config.retentionSeconds?.let { stringResource(R.string.config_seconds, it) }
                                     ?: stringResource(R.string.configuration_unavailable),
                             )
+                            if (canEdit && onOpenRetention != null) {
+                                TextButton(
+                                    onClick = onOpenRetention,
+                                    enabled = !isBusy,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                ) {
+                                    Text(stringResource(R.string.config_retention_edit))
+                                }
+                            }
                             ValueRow(
                                 stringResource(R.string.config_location),
                                 config.logLocation ?: stringResource(R.string.configuration_unavailable),
                             )
+                            if (canEdit && onOpenLocation != null) {
+                                TextButton(
+                                    onClick = onOpenLocation,
+                                    enabled = !isBusy,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                ) {
+                                    Text(stringResource(R.string.config_location_edit))
+                                }
+                            }
                         }
                     }
                 }

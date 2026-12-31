@@ -42,6 +42,7 @@ import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
 import org.dnscompanion.app.accounts.domain.UpdateParentalSetting
 import org.dnscompanion.app.accounts.domain.UpdatePrivacySetting
+import org.dnscompanion.app.accounts.domain.UpdateProfileSetting
 import org.dnscompanion.app.accounts.domain.UpdateRecreationSchedule
 import org.dnscompanion.app.accounts.domain.UpdateSecuritySetting
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
@@ -132,6 +133,7 @@ class AccountsViewModel(
     private val updateRecreation = UpdateRecreationSchedule(repository)
     private val manageDomainLists = ManageDomainLists(repository)
     private val manageDnsRewrites = ManageDnsRewrites(repository)
+    private val updateProfileSetting = UpdateProfileSetting(repository)
     private val manageProfiles = ManageProfiles(repository)
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
@@ -299,6 +301,22 @@ class AccountsViewModel(
             }
             SettingUpdateOutcome.Failed(failure.error)
         }
+
+    internal suspend fun updateSettingsToggle(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateProfileSetting.toggle(scope, setting, enabled) }
+
+    internal suspend fun updateLogRetention(
+        scope: ProfileScope,
+        seconds: Long,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateProfileSetting.updateRetention(scope, seconds) }
+
+    internal suspend fun updateLogLocation(
+        scope: ProfileScope,
+        location: String,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateProfileSetting.updateLogLocation(scope, location) }
 
     private suspend fun executeSettingUpdate(
         scope: ProfileScope,

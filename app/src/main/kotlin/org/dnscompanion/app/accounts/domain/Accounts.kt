@@ -213,6 +213,22 @@ interface AccountRepository {
         content: String,
     ): RewriteEditOutcome
 
+    suspend fun updateSettingsBoolean(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult
+
+    suspend fun updateLogRetention(
+        scope: ProfileScope,
+        retentionSeconds: Long,
+    ): SettingUpdateResult
+
+    suspend fun updateLogLocation(
+        scope: ProfileScope,
+        location: String,
+    ): SettingUpdateResult
+
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
 
     suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult

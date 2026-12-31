@@ -35,6 +35,7 @@ import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.ui.CatalogState
+import org.dnscompanion.app.accounts.ui.LogLocationDialog
 import org.dnscompanion.app.accounts.ui.ProfileActionDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
@@ -307,5 +308,27 @@ class WelcomeNavigationTest {
 
         compose.onNodeWithText(compose.activity.getString(R.string.config_rewrite_non_atomic)).assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.config_rewrite_confirm_edit)).assertIsDisplayed()
+    }
+
+    @Test
+    fun logLocationDialogShowsHistoryWarningAndRequiresConfirmation() {
+        val selected = mutableListOf<String>()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    LogLocationDialog(
+                        currentLocation = "us",
+                        busy = false,
+                        onConfirm = { selected += it },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText(compose.activity.getString(R.string.config_location_warning)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.config_location_ch)).performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.config_location_confirm)).performClick()
+        compose.runOnIdle { assertEquals(listOf("ch"), selected) }
     }
 }

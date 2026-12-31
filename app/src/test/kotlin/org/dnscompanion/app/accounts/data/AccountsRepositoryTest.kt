@@ -267,6 +267,24 @@ class AccountsRepositoryTest {
             assertEquals(2, api.rewrites.size)
         }
 
+    @Test
+    fun settingsRetentionAndLocationVerifyAndRejectInvalidValues() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val scope = ProfileScope(id, ProfileId("settings-profile"))
+            api.profiles = listOf(ProfileRef(scope, "Home", ProfileRole.OWNER))
+            repository.selectProfile(scope)
+
+            assertTrue(repository.updateSettingsBoolean(scope, ProfileSetting.CACHE_BOOST, true).verified)
+            assertTrue(repository.updateLogRetention(scope, 86400L).verified)
+            assertTrue(repository.updateLogLocation(scope, "ch").verified)
+            assertEquals(AccountError.PROFILE_WRITE_REJECTED, rejected { repository.updateLogRetention(scope, 123L) })
+            assertEquals(AccountError.PROFILE_WRITE_REJECTED, rejected { repository.updateLogLocation(scope, "jp") })
+        }
+
     private suspend fun rejected(action: suspend () -> Unit): AccountError =
         try {
             action()
@@ -358,6 +376,8 @@ class AccountsRepositoryTest {
         val rewrites = mutableListOf<ProfileRewrite>()
         var failNextRewriteDelete = false
         var recreation: RecreationSchedule? = null
+        var retentionSeconds: Long? = null
+        var logLocation: String? = null
         var catalogEntries = emptyList<CatalogEntry>()
         var disconnectAfterWrite = false
         val writes = mutableListOf<String>()
@@ -382,6 +402,8 @@ class AccountsRepositoryTest {
                 parentalServices = parentalServices.toList(),
                 parentalCategories = parentalCategories.toList(),
                 recreation = recreation,
+                retentionSeconds = retentionSeconds,
+                logLocation = logLocation,
                 allowlist = allowlist.toList(),
                 denylist = denylist.toList(),
                 rewrites = rewrites.toList(),
@@ -583,6 +605,37 @@ class AccountsRepositoryTest {
             }
             rewrites.removeAll { it.id == rewriteId }
             written("rewrite-remove")
+        }
+
+        override suspend fun updateSettingsBoolean(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            setting: ProfileSetting,
+            enabled: Boolean,
+        ) {
+            check(scope.accountId == credential.accountId)
+            securitySettings[setting] = enabled
+            written("settings-bool")
+        }
+
+        override suspend fun updateLogRetention(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            retentionSeconds: Long,
+        ) {
+            check(scope.accountId == credential.accountId)
+            this.retentionSeconds = retentionSeconds
+            written("settings-retention")
+        }
+
+        override suspend fun updateLogLocation(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            location: String,
+        ) {
+            check(scope.accountId == credential.accountId)
+            this.logLocation = location
+            written("settings-location")
         }
 
         override suspend fun createProfile(

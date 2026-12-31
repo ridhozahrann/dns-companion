@@ -413,6 +413,52 @@ internal class NextDnsProfilesClient(
         ) { Unit }
     }
 
+    override suspend fun updateSettingsBoolean(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ) {
+        val target = setting.settingsApiTarget() ?: throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        val builder = profileUrl(scope, credential).newBuilder()
+        target.pathSegments.forEach { builder.addPathSegment(it) }
+        val payload = buildJsonObject { put(target.field, enabled) }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(builder.build(), credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
+    override suspend fun updateLogRetention(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        retentionSeconds: Long,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("settings")
+                .addPathSegment("logs")
+                .build()
+        val payload = buildJsonObject { put("retention", retentionSeconds) }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
+    override suspend fun updateLogLocation(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        location: String,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("settings")
+                .addPathSegment("logs")
+                .build()
+        val payload = buildJsonObject { put("location", location) }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
     override suspend fun createProfile(
         credential: AccountCredential,
         name: String?,

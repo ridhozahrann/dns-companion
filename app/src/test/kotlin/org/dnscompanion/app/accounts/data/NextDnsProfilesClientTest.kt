@@ -253,6 +253,37 @@ class NextDnsProfilesClientTest {
         }
 
     @Test
+    fun routesSettingsBooleansRetentionAndLogLocationToDocumentedPaths() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("office/a"))
+            repeat(5) { enqueue("", 204) }
+
+            client.updateSettingsBoolean(scope, second, ProfileSetting.LOGGING, true)
+            client.updateSettingsBoolean(scope, second, ProfileSetting.OMIT_LOG_IP, true)
+            client.updateSettingsBoolean(scope, second, ProfileSetting.CACHE_BOOST, true)
+            client.updateSettingsBoolean(scope, second, ProfileSetting.CSAM, true)
+            client.updateLogLocation(scope, second, "ch")
+
+            val requests = List(5) { server.takeRequest() }
+            assertEquals(List(5) { "PATCH" }, requests.map { it.method })
+            assertEquals(
+                listOf(
+                    "/profiles/office%2Fa/settings/logs",
+                    "/profiles/office%2Fa/settings/logs/drop",
+                    "/profiles/office%2Fa/settings/performance",
+                    "/profiles/office%2Fa/settings",
+                    "/profiles/office%2Fa/settings/logs",
+                ),
+                requests.map { it.path },
+            )
+            assertEquals("""{"enabled":true}""", requests[0].body.readUtf8())
+            assertEquals("""{"ip":true}""", requests[1].body.readUtf8())
+            assertEquals("""{"cacheBoost":true}""", requests[2].body.readUtf8())
+            assertEquals("""{"csam":true}""", requests[3].body.readUtf8())
+            assertEquals("""{"location":"ch"}""", requests[4].body.readUtf8())
+        }
+
+    @Test
     fun readsEncodedProfileWithTheMatchingKeyAndOnlyMapsSupportedData() =
         runTest {
             val scope = ProfileScope(second.accountId, ProfileId("office/a?b"))

@@ -537,6 +537,28 @@ class AccountsViewModelTest {
             error("Not exercised")
         }
 
+        override suspend fun updateSettingsBoolean(
+            scope: ProfileScope,
+            setting: ProfileSetting,
+            enabled: Boolean,
+        ): SettingUpdateResult {
+            error("Not exercised")
+        }
+
+        override suspend fun updateLogRetention(
+            scope: ProfileScope,
+            retentionSeconds: Long,
+        ): SettingUpdateResult {
+            error("Not exercised")
+        }
+
+        override suspend fun updateLogLocation(
+            scope: ProfileScope,
+            location: String,
+        ): SettingUpdateResult {
+            error("Not exercised")
+        }
+
         override suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview = error("Not exercised")
 
         override suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult = error("Not exercised")

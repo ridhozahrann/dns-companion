@@ -215,6 +215,15 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             onRemoveRewrite = { rewriteId ->
                                 runMutation(null) { accounts.removeRewrite(profile.scope, rewriteId) }
                             },
+                            onToggleSettings = { setting, enabled ->
+                                runMutation(setting) { accounts.updateSettingsToggle(profile.scope, setting, enabled) }
+                            },
+                            onUpdateRetention = { seconds ->
+                                runMutation(null) { accounts.updateLogRetention(profile.scope, seconds) }
+                            },
+                            onUpdateLogLocation = { location ->
+                                runMutation(null) { accounts.updateLogLocation(profile.scope, location) }
+                            },
                         )
                     }
                 } else {
