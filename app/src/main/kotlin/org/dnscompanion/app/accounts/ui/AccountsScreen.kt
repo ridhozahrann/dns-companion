@@ -62,10 +62,8 @@ import org.dnscompanion.app.accounts.domain.ProfileRole
 fun AccountsScreen(
     state: AccountsUiState,
     actions: AccountsViewModel,
-    onAbout: () -> Unit,
+    onBack: () -> Unit,
     onOpenDetails: () -> Unit,
-    onOpenSetup: () -> Unit = {},
-    onOpenBulk: () -> Unit = {},
 ) {
     if (state.adding) {
         BackHandler { actions.cancelAdding() }
@@ -82,6 +80,7 @@ fun AccountsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
+            TextButton(onClick = onBack, enabled = !state.busy) { Text(stringResource(R.string.navigate_back)) }
             SectionHeading(if (account == null) R.string.welcome_heading else R.string.accounts_heading)
             if (account == null) Text(stringResource(R.string.welcome_description), Modifier.padding(top = 8.dp))
         }
@@ -145,20 +144,9 @@ fun AccountsScreen(
                 ) {
                     Text(stringResource(R.string.create_profile))
                 }
-                if (!profiles.isNullOrEmpty()) {
-                    TextButton(
-                        onClick = onOpenBulk,
-                        enabled = !state.busy && !state.loadingProfiles,
-                    ) {
-                        Text(stringResource(R.string.bulk_open))
-                    }
-                }
                 if (state.selectedProfile != null) {
                     Button(onClick = onOpenDetails, enabled = !state.busy) {
                         Text(stringResource(R.string.open_profile_details))
-                    }
-                    TextButton(onClick = onOpenSetup, enabled = !state.busy) {
-                        Text(stringResource(R.string.setup_open_action))
                     }
                     ProfileEditActions(state.selectedProfile?.role, state.busy, actions::openProfileAction)
                 }
@@ -189,7 +177,6 @@ fun AccountsScreen(
                 }
             }
         }
-        item { TextButton(onClick = onAbout) { Text(stringResource(R.string.about_action)) } }
     }
     state.profileDialog?.let { dialog ->
         ProfileActionDialog(

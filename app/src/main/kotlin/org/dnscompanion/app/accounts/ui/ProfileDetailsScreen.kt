@@ -64,7 +64,9 @@ internal fun ProfileDetailsScreen(
     accountLabel: String,
     state: ProfileDetailsState,
     onRefresh: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    onSelectProfile: (() -> Unit)? = null,
+    @StringRes headingRes: Int = R.string.open_profile_details,
     pendingSetting: ProfileSetting? = null,
     busyAction: Boolean = false,
     @StringRes settingNotice: Int? = null,
@@ -94,12 +96,6 @@ internal fun ProfileDetailsScreen(
     onToggleSettings: ((ProfileSetting, Boolean) -> Unit)? = null,
     onUpdateRetention: ((Long) -> Unit)? = null,
     onUpdateLogLocation: ((String) -> Unit)? = null,
-    onOpenSnapshots: (() -> Unit)? = null,
-    onOpenCompare: (() -> Unit)? = null,
-    onOpenPresets: (() -> Unit)? = null,
-    onOpenAnalytics: (() -> Unit)? = null,
-    onOpenLogs: (() -> Unit)? = null,
-    onOpenSharing: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
@@ -122,9 +118,11 @@ internal fun ProfileDetailsScreen(
     ) {
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.navigate_back)) }
+                if (onBack != null) {
+                    TextButton(onClick = onBack) { Text(stringResource(R.string.navigate_back)) }
+                }
                 Text(
-                    stringResource(R.string.open_profile_details),
+                    stringResource(headingRes),
                     modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                 )
@@ -135,6 +133,11 @@ internal fun ProfileDetailsScreen(
                 )
                 Text(stringResource(R.string.profiles_account, accountLabel))
                 Text(stringResource(R.string.profile_details, stringResource(profile.role.label()), profile.scope.profileId.value))
+                if (onSelectProfile != null) {
+                    TextButton(onClick = onSelectProfile, enabled = !isBusy) {
+                        Text(stringResource(R.string.dashboard_manage_profiles))
+                    }
+                }
                 if (!profile.role.canEditConfiguration()) {
                     Text(stringResource(R.string.config_read_only_notice))
                 }
@@ -173,36 +176,8 @@ internal fun ProfileDetailsScreen(
                                 .getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
                                 .format(Date.from(state.details.fetchedAt))
                         Text(stringResource(R.string.profile_details_fetched, fetched))
-                        TextButton(onClick = onRefresh) { Text(stringResource(R.string.refresh_configuration)) }
-                        if (onOpenSnapshots != null) {
-                            TextButton(onClick = onOpenSnapshots, enabled = !isBusy) {
-                                Text(stringResource(R.string.snapshots_open))
-                            }
-                        }
-                        if (onOpenCompare != null) {
-                            TextButton(onClick = onOpenCompare, enabled = !isBusy) {
-                                Text(stringResource(R.string.compare_open))
-                            }
-                        }
-                        if (onOpenPresets != null) {
-                            TextButton(onClick = onOpenPresets, enabled = !isBusy) {
-                                Text(stringResource(R.string.presets_open))
-                            }
-                        }
-                        if (onOpenAnalytics != null) {
-                            TextButton(onClick = onOpenAnalytics, enabled = !isBusy) {
-                                Text(stringResource(R.string.analytics_open))
-                            }
-                        }
-                        if (onOpenLogs != null) {
-                            TextButton(onClick = onOpenLogs, enabled = !isBusy) {
-                                Text(stringResource(R.string.logs_open))
-                            }
-                        }
-                        if (onOpenSharing != null) {
-                            TextButton(onClick = onOpenSharing, enabled = !isBusy) {
-                                Text(stringResource(R.string.sharing_open))
-                            }
+                        TextButton(onClick = onRefresh, enabled = !isBusy) {
+                            Text(stringResource(R.string.refresh_configuration))
                         }
                     }
                 }

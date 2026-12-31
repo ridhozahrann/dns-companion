@@ -5,6 +5,7 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+- Organize the Android app into Home, Config, Analytics, Logs, and More tabs. Group account management and profile tools under More and stop live logs when leaving the tab or putting the app in the background.
 - Pin bundled preset references to the verified upstream guide and license revisions. Show attribution in the picker and keep it in exported presets.
 
 ## [0.1.0] - 2026-12-31

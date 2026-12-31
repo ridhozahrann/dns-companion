@@ -50,6 +50,7 @@ internal fun SnapshotsDialog(
     onImportJson: (String) -> BackupImportResult,
     onRestore: (ProfileConfiguration) -> Unit,
     onDismiss: () -> Unit,
+    operationError: AccountError? = null,
 ) {
     val context = LocalContext.current
     var previewTarget by remember { mutableStateOf<ProfileConfiguration?>(null) }
@@ -117,7 +118,7 @@ internal fun SnapshotsDialog(
                 if (exportedNotice) {
                     Text(stringResource(R.string.snapshots_exported))
                 }
-                val err = localError
+                val err = localError ?: operationError
                 if (err != null) {
                     AccountErrorText(err)
                 }
@@ -188,7 +189,7 @@ internal fun SnapshotsDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !busy) {
                 Text(stringResource(R.string.close_profile_action))
             }
         },

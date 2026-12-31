@@ -56,6 +56,7 @@ internal fun PresetsDialog(
     onImportJson: (String) -> PresetImportResult,
     onApply: (PresetPreview, Set<Int>) -> Unit,
     onDismiss: () -> Unit,
+    operationError: AccountError? = null,
 ) {
     val context = LocalContext.current
     var selectedManifest by remember { mutableStateOf<PresetManifest?>(null) }
@@ -163,7 +164,7 @@ internal fun PresetsDialog(
                 if (exportedNotice) {
                     Text(stringResource(R.string.presets_exported))
                 }
-                val err = localError
+                val err = localError ?: operationError
                 if (err != null) {
                     AccountErrorText(err)
                 }
@@ -241,7 +242,7 @@ internal fun PresetsDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !busy) {
                 Text(stringResource(R.string.close_profile_action))
             }
         },
@@ -276,10 +277,16 @@ internal fun BulkEditDialog(
     onPreflight: (List<ProfileRef>, PresetManifest) -> Unit,
     onExecute: (List<ProfileRef>, PresetManifest) -> Unit,
     onDismiss: () -> Unit,
+    operationError: AccountError? = null,
 ) {
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedPreset by remember { mutableStateOf(presets.firstOrNull()) }
     val chosenProfiles = profiles.filter { it.scope.profileId.value in selectedIds }
+    val reviewed =
+        preflight?.takeIf { entries ->
+            entries.map { it.profile.scope }.toSet() == chosenProfiles.map { it.scope }.toSet() &&
+                entries.all { it.preview == null || it.preview.manifest == selectedPreset }
+        }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -290,6 +297,7 @@ internal fun BulkEditDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(stringResource(R.string.bulk_no_rollback_note), style = MaterialTheme.typography.bodySmall)
+                operationError?.let { AccountErrorText(it) }
                 Text(stringResource(R.string.bulk_select_targets), style = MaterialTheme.typography.titleSmall)
                 profiles.forEach { profile ->
                     val id = profile.scope.profileId.value
@@ -333,8 +341,8 @@ internal fun BulkEditDialog(
                         Text(stringResource(R.string.bulk_preflight))
                     }
                 }
-                if (preflight != null) {
-                    preflight.forEach { entry ->
+                if (reviewed != null) {
+                    reviewed.forEach { entry ->
                         val name = entry.profile.name ?: entry.profile.scope.profileId.value
                         val detail =
                             if (entry.canApply) {
@@ -344,7 +352,7 @@ internal fun BulkEditDialog(
                             }
                         Text("$name — $detail", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (preset != null && preflight.any { it.canApply }) {
+                    if (preset != null && summary == null && reviewed.any { it.canApply }) {
                         TextButton(onClick = { onExecute(chosenProfiles, preset) }, enabled = !busy) {
                             Text(stringResource(R.string.bulk_apply_confirm))
                         }
@@ -369,7 +377,7 @@ internal fun BulkEditDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !busy) {
                 Text(stringResource(R.string.close_profile_action))
             }
         },

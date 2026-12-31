@@ -33,7 +33,7 @@ Trace every F01–F15 acceptance criterion in [FEATURES](FEATURES.md) to tests. 
 
 1. Download and extract the `dns-companion-debug` artifact from the [latest Android checks run](https://github.com/ridhozahrann/dns-companion/actions/workflows/android.yml). Install the APK on a test phone. If that phone already has a build signed by a different key, use another test phone to preserve existing app data. Android requires a matching signer for app updates. [Android app signing](https://developer.android.com/studio/publish/app-signing)
 2. Enter a test NextDNS account key directly in **Add account**. Use two disposable profiles, for example `DC Smoke A` and `DC Smoke B`. Create them in the dashboard or via **Create profile** after connecting the test account. Keep keys out of messages, screenshots, reports, and CI. Compare the profile list and role in the app with the dashboard. [NextDNS account](https://my.nextdns.io/account)
-3. Select `DC Smoke A`, open **Profile details**, and tap **Refresh configuration**. Compare a setting with the dashboard. Switch to `DC Smoke B`, return to A, and check that the account label, profile name, and settings match each selected profile. Close and reopen the app to check restoration.
+3. Select `DC Smoke A`, open **Config**, and tap **Refresh configuration**. Compare a setting with the dashboard. Switch to `DC Smoke B` via **Accounts & profiles**, return to A, and check that the account label, profile name, and settings match across tabs. Close and reopen the app to check restoration.
 4. On A and as the owner, use **Snapshots & backup → Save snapshot**. Add `example.org` to **Denylist**. Refresh the dashboard and app and verify that both show exactly one entry. Try adding it again and check that no second entry appears. Remove the test entry and confirm both views return to their starting state.
 5. On A, open **Presets**. Check the source revision and license links, preview one preset, and dismiss the preview. Refresh the profile to confirm its configuration is unchanged. To verify writes, apply one reversible boolean change on A, verify it in the dashboard, and restore its original value.
 6. If a second test account is available, invite it as a viewer to a disposable profile. Check that it can read the profile and that owner-only actions are unavailable. Leave the shared profile from the viewer account, then check that the owner can still open it. Delete only explicitly designated test profiles after completing measurements.
@@ -127,6 +127,8 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Lightweight `spotlessApply` was run locally to normalize Kotlin formatting across Phases 1–5 without running local compilation, lint, or emulators; full verification runs on GitHub Actions.
 
 ## Phase 6 polish checks
+
+Compose tests exercise the five tabs, the empty profile states, Back from a primary tab, About under More, and cancellation of a synthetic live log stream when the Logs page leaves composition.
 
 - Added `darkThemeWithLargeFontRendersProfileDetailsAndSetup` instrumentation test exercising dark mode and `fontScale = 2.0f` on `ProfileDetailsScreen`.
 - Converted `config_seconds` to `<plurals>` to resolve the pre-existing `PluralsCandidate` lint warning.

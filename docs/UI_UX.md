@@ -5,7 +5,7 @@ Launch -> onboarding with independent-app disclosure -> add API key (masked, lin
 
 In the first account increment, the Accounts screen shows saved labels and the active account. Its profile choices include each profile's role and ID to disambiguate duplicate or unnamed profiles. Selection is explicit and retained per account. The active choice applies inside DNS Companion.
 
-From the active selection, **Profile details** opens a read-only screen with account, role, and fetch time. Expand configuration sections to inspect their details. An omitted value displays as “Not provided,” while an empty collection displays “No entries.” Refresh obtains a new server response.
+**Config** loads the active profile's configuration and shows the account, role, and fetch time. Expand sections to inspect the settings and edit supported fields when the role allows it. An omitted value displays as “Not provided,” while an empty collection displays “No entries.” Refresh obtains a new server response.
 
 **Create profile** applies to the selected account. Select a profile to see the actions permitted by its role. Delete and leave use distinct confirmation copy with the account, profile, and consequence. The destructive confirmation becomes available only after the snapshot is fetched. A result that cannot be verified asks the user to refresh and review the current list.
 
@@ -15,13 +15,13 @@ From the active profile, **Private DNS setup** opens the manual Android Private 
 
 | Bottom tab | Main content | Secondary routes |
 |---|---|---|
-| Home | Selected profile, role, refresh timestamp, query overview if available, setup and configuration shortcuts | profile switch/account management, details |
-| Config | Security, Privacy, Parental, Allowlist/Denylist, Rewrites, Settings | category editors, catalog picker, schedule |
-| Analytics | range selector, totals/trends and breakdowns | device/domain/reason etc. details |
-| Logs | Search/status/device filter and paged entries; foreground live mode | details, allow/deny review, export/clear |
-| More | Profiles, Sharing, Presets, Backups, Compare, Bulk, Setup, Accounts, App settings, About | each tool's workflow |
+| Home | Welcome, active account and profile, role, Config and Private DNS shortcuts | Add account, Accounts & profiles |
+| Config | Security, Privacy, Parental Control, Allowlist/Denylist, Rewrites, Settings | Editors, catalog picker, schedule |
+| Analytics | Time ranges, totals, trends, and breakdowns by selected dimension | Cursor paging where available |
+| Logs | Search, status filter, paged history, and foreground live feed | CSV export, reviewed clear action |
+| More | Accounts & profiles, Private DNS setup, Sharing, Presets, Snapshots & backups, Compare, Bulk edits, About | Each tool's workflow |
 
-The table describes the target navigation. The current app starts in Accounts, opens profile tools from Profile details, and uses dialogs for flows such as presets, logs, and sharing. It uses a Material 3 theme with dynamic color and light/dark fallback palettes. The five-tab navigation remains a design item for a later iteration.
+The five Material 3 tabs share one active account and profile. Config, Analytics, and Logs offer a profile selection shortcut and show an empty state until a profile is selected. Analytics preserves the time bounds during paging. Logs preserves the applied filters and end time during paging. The separate live feed shows incoming entries while the Logs tab is visible and the app is in the foreground.
 
 ## Required screen anatomy
 Settings rows: label, concise effect, switch/current value, inline pending/error state. High-risk actions show review sheet or full-screen diff. Preset cards show title/source/version/variant and skipped fields, not decorative badges. Logs detail shows only available fields; user can select domain rule after warning. Analytics charts label units and period; no fabricated metrics or zero for missing data.

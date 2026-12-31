@@ -8,22 +8,28 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.flow
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.CuratedPresets
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.LogPage
 import org.dnscompanion.app.accounts.domain.PresetPlanner
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileAction
@@ -59,6 +65,7 @@ import org.dnscompanion.app.accounts.ui.ReplaceDomainListDialog
 import org.dnscompanion.app.accounts.ui.RewriteDialog
 import org.dnscompanion.app.accounts.ui.SharingDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
+import org.dnscompanion.app.ui.LogsTab
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -132,10 +139,72 @@ class WelcomeNavigationTest {
     @Test
     fun opensAboutAndReturnsToWelcome() {
         compose.onNodeWithText(compose.activity.getString(R.string.welcome_heading)).assertIsDisplayed()
-        compose.onNodeWithText(compose.activity.getString(R.string.about_action)).performClick()
+        compose.onNodeWithTag("tab-more").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.about_action)).performScrollTo().performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.about_heading)).assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.navigate_back)).performClick()
+        compose.onNodeWithTag("tab-more").assertIsSelected()
+        compose.onNodeWithTag("tab-home").performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.welcome_heading)).assertIsDisplayed()
+    }
+
+    @Test
+    fun dashboardTabsShowProfilePromptsAndReturnHomeWithBack() {
+        compose.onNodeWithTag("tab-home").assertIsSelected()
+        val manageProfiles = compose.activity.getString(R.string.dashboard_manage_profiles)
+        for (tab in listOf("config", "analytics", "logs", "more")) {
+            compose.onNodeWithTag("tab-$tab").performClick().assertIsSelected()
+            compose.onNodeWithText(manageProfiles).assertIsDisplayed()
+        }
+        compose.onNodeWithTag("tab-logs").performClick().assertIsSelected()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("tab-home").assertIsSelected()
+    }
+
+    @Test
+    fun liveLogsStopWhenTheirPageLeavesComposition() {
+        val profile =
+            ProfileRef(
+                ProfileScope(AccountId("fixture-account"), ProfileId("fixture-logs")),
+                "Log fixture",
+                ProfileRole.VIEWER,
+            )
+        val visible = mutableStateOf(true)
+        val started = CompletableDeferred<Unit>()
+        val stopped = CompletableDeferred<Unit>()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    if (visible.value) {
+                        LogsTab(
+                            profile = profile,
+                            accountLabel = "Fixture account",
+                            onSelectProfile = {},
+                            onWriteInProgress = {},
+                            read = { LogPage(emptyList(), null, null) },
+                            stream = {
+                                flow {
+                                    started.complete(Unit)
+                                    try {
+                                        awaitCancellation()
+                                    } finally {
+                                        stopped.complete(Unit)
+                                    }
+                                }
+                            },
+                            downloadCsv = { "" },
+                            clear = {},
+                        )
+                    }
+                }
+            }
+        }
+        val startLive = compose.activity.getString(R.string.logs_live_start)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(startLive))
+        compose.onNodeWithText(startLive).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { started.isCompleted }
+        compose.runOnIdle { visible.value = false }
+        compose.waitUntil(timeoutMillis = 5_000) { stopped.isCompleted }
     }
 
     @Test
