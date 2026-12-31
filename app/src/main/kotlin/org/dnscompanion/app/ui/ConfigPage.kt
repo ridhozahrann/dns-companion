@@ -30,6 +30,9 @@ internal fun ConfigPage(
     profile: ProfileRef,
     accountLabel: String,
     onSelectProfile: () -> Unit,
+    onQuickSwitchProfile: (() -> Unit)? = null,
+    initialCategoryRes: Int? = null,
+    onInitialCategoryConsumed: () -> Unit = {},
     onWriteInProgress: (Boolean) -> Unit,
 ) {
     var refresh by remember(profile.scope) { mutableIntStateOf(0) }
@@ -89,6 +92,9 @@ internal fun ConfigPage(
             state = details,
             onRefresh = { refresh++ },
             onSelectProfile = onSelectProfile,
+            onQuickSwitchProfile = onQuickSwitchProfile,
+            initialCategoryRes = initialCategoryRes,
+            onInitialCategoryConsumed = onInitialCategoryConsumed,
             headingRes = R.string.tab_config,
             pendingSetting = pendingSetting,
             busyAction = busyAction,

@@ -14,10 +14,16 @@ System sans via custom `DnsTypography` scale (`headlineMedium` 28sp down to `lab
 - `TonalIconBadge`: Circular tonal container holding decorative 24dp Material-style stroke vector drawables (`ic_ui_*.xml`).
 - `StatusPill`: Rounded capsule combining icon + text (never color alone) for roles and log statuses.
 - `ProfileHeaderCard`: Compact profile banner showing active profile name, account label, role badge, optional profile ID, and `Accounts & profiles` switcher button.
+- `CompactProfileBar`: Slimmer 1-block profile switcher bar used on `Config`, `Analytics`, and `Logs` to maximize content above the fold.
+- `GroupedCardItem`: Material 3 Expressive segmented card (`20.dp` outer corners, `6.dp` inner corners) for settings switch/value lists.
+- `QueryDonutChart`: Compose `Canvas` ring chart displaying Blocked / Allowed / Other proportions with centered tabular block-rate percentage alongside accessible text KPIs.
+- `FullScreenToolSurface`: Edge-to-edge full-screen `Scaffold` with `TopAppBar` and Back navigation for `More` tools (`Snapshots`, `Presets`, `Compare`, `Bulk edit`, `Sharing`).
+- `NumberedStepRow`: Circular tonal step indicator + concise instruction text for onboarding.
 - `MetricTile`: KPI card with tabular figures for 24h overview and Analytics status summary.
 - `ProportionBarRow`: Digital Wellbeing-inspired horizontal proportion bar paired with label and tabular count.
 - `CategoryRowItem`: 60dp+ navigation row with `TonalIconBadge`, title, concise subtitle, and trailing chevron.
 - `BackActionButton`, `GroupLabel`, and `EmptyProfilePromptCard`.
+- `DnsShieldArtwork` & `MascotMood`: Compose `Canvas` Soft-Gloss Chibi Shield mascot inside tonal radar rings matching the adaptive launcher icon (`HAPPY` welcome, `CALM` all-clear recently blocked, `CURIOUS` empty/search states).
 
 ## Motion, icons & accessibility
 Subtle `fadeIn(150ms)` / `fadeOut(120ms)` tab transitions in `NavHost`. Original stroke-based XML vector drawables under `app/src/main/res/drawable/ic_ui_*.xml`. Statuses use icon + text, never color alone. Never fabricate `0` for missing analytics data. Dark mode, landscape, TalkBack headings/live regions, and 200% font scale are covered by instrumentation tests.

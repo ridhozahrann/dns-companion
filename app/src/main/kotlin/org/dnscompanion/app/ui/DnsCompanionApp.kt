@@ -8,30 +8,46 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,15 +55,28 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import org.dnscompanion.app.ACTION_LIVE_LOGS
+import org.dnscompanion.app.ACTION_RECENTLY_BLOCKED
 import org.dnscompanion.app.R
+import org.dnscompanion.app.accounts.domain.AnalyticsDimension
 import org.dnscompanion.app.accounts.domain.AnalyticsEntry
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
+import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.LogEntry
+import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.ui.AccountsScreen
 import org.dnscompanion.app.accounts.ui.AccountsUiState
 import org.dnscompanion.app.accounts.ui.AccountsViewModel
+import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.ProfileSetupScreen
 import org.dnscompanion.app.accounts.ui.ProfileSetupState
+import org.dnscompanion.app.accounts.ui.label
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 private const val ACCOUNTS = "accounts"
 private const val ABOUT = "about"
@@ -65,18 +94,60 @@ private enum class DashboardTab(
     MORE("more", R.string.tab_more, R.drawable.ic_nav_more),
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DnsCompanionApp(accounts: AccountsViewModel) {
+fun DnsCompanionApp(
+    accounts: AccountsViewModel,
+    appearance: AppearanceSettings = AppearanceSettings(),
+    onAppearanceChange: (AppearanceSettings) -> Unit = {},
+    shortcutAction: String? = null,
+    onShortcutConsumed: () -> Unit = {},
+) {
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val state by accounts.state.collectAsStateWithLifecycle()
     val route = entry?.destination?.route
     val tab = DashboardTab.entries.firstOrNull { it.route == route }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val uiScope = rememberCoroutineScope()
     var writeInProgress by remember { mutableStateOf(false) }
     var pendingMoreTool by remember { mutableStateOf<MoreTool?>(null) }
+    var pendingLogsBlockedFilter by remember { mutableStateOf(false) }
+    var pendingLogsAutoLive by remember { mutableStateOf(false) }
+    var pendingConfigCategory by remember { mutableStateOf<Int?>(null) }
+    var showProfileSwitcher by remember { mutableStateOf(false) }
     val homeOverviewCache = remember { mutableStateMapOf<ProfileScope, List<AnalyticsEntry>>() }
+    val recentBlockedCache = remember { mutableStateMapOf<ProfileScope, List<LogEntry>>() }
+    val homeConfigCache = remember { mutableStateMapOf<ProfileScope, ProfileConfiguration>() }
+    val homeTopReasonsCache = remember { mutableStateMapOf<ProfileScope, List<AnalyticsEntry>>() }
     val selectProfile = { navController.navigate(ACCOUNTS) { launchSingleTop = true } }
     val openSetup = { navController.navigate(PROFILE_SETUP) { launchSingleTop = true } }
+    val accountProfiles = state.activeProfiles?.profiles.orEmpty()
+    val quickSwitchCallback: (() -> Unit)? =
+        if (accountProfiles.size > 1) {
+            { showProfileSwitcher = true }
+        } else {
+            null
+        }
+    val showMessage: (String) -> Unit = { message ->
+        uiScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+    val loadDevices: suspend (ProfileRef) -> List<AnalyticsEntry> = { target ->
+        val now = Instant.now()
+        accounts
+            .readAnalytics(
+                target.scope,
+                AnalyticsQuery(
+                    dimension = AnalyticsDimension.DEVICES,
+                    from = now.minus(7, ChronoUnit.DAYS).toString(),
+                    to = now.toString(),
+                    limit = 50,
+                ),
+            ).entries
+    }
 
     fun selectTab(destination: DashboardTab) {
         if (writeInProgress || route == destination.route) return
@@ -86,32 +157,52 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
         }
     }
 
+    LaunchedEffect(shortcutAction) {
+        when (shortcutAction) {
+            ACTION_RECENTLY_BLOCKED -> {
+                pendingLogsBlockedFilter = true
+                onShortcutConsumed()
+                if (!writeInProgress) selectTab(DashboardTab.LOGS)
+            }
+            ACTION_LIVE_LOGS -> {
+                pendingLogsAutoLive = true
+                onShortcutConsumed()
+                if (!writeInProgress) selectTab(DashboardTab.LOGS)
+            }
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             if (tab != null) {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                ) {
-                    DashboardTab.entries.forEach { destination ->
-                        NavigationBarItem(
-                            selected = destination == tab,
-                            enabled = !writeInProgress,
-                            onClick = { selectTab(destination) },
-                            icon = { Icon(painterResource(destination.icon), contentDescription = null) },
-                            label = {
-                                Text(stringResource(destination.label), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            },
-                            colors =
-                                NavigationBarItemDefaults.colors(
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                            modifier = Modifier.testTag("tab-${destination.route}"),
-                        )
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        tonalElevation = 0.dp,
+                    ) {
+                        DashboardTab.entries.forEach { destination ->
+                            NavigationBarItem(
+                                selected = destination == tab,
+                                enabled = !writeInProgress,
+                                onClick = { selectTab(destination) },
+                                icon = { Icon(painterResource(destination.icon), contentDescription = null) },
+                                label = {
+                                    Text(stringResource(destination.label), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                },
+                                colors =
+                                    NavigationBarItemDefaults.colors(
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    ),
+                                modifier = Modifier.testTag("tab-${destination.route}"),
+                            )
+                        }
                     }
                 }
             }
@@ -121,7 +212,7 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
             NavHost(
                 navController = navController,
                 startDestination = DashboardTab.HOME.route,
-                modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
+                modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
                 enterTransition = { fadeIn(animationSpec = tween(150)) },
                 exitTransition = { fadeOut(animationSpec = tween(120)) },
             ) {
@@ -153,16 +244,65 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                                 homeOverviewCache[activeScope] = entries
                             }
                         },
+                        readRecentBlocked = { target, query -> accounts.readLogs(target.scope, query) },
+                        onAllowDomain = { target, domain ->
+                            accounts.addDomainRule(target.scope, DomainListKind.ALLOWLIST, domain)
+                        },
+                        onViewBlockedLogs = {
+                            pendingLogsBlockedFilter = true
+                            selectTab(DashboardTab.LOGS)
+                        },
+                        cachedRecentBlocked = activeScope?.let { recentBlockedCache[it] },
+                        onRecentBlockedLoaded = { entries ->
+                            if (activeScope != null) {
+                                recentBlockedCache[activeScope] = entries
+                            }
+                        },
+                        readConfigSummary = { target ->
+                            (accounts.profileDetails(target.scope).firstOrNull() as? ProfileDetailsState.Ready)
+                                ?.details
+                                ?.configuration
+                        },
+                        cachedConfig = activeScope?.let { homeConfigCache[it] },
+                        onConfigLoaded = { config ->
+                            if (activeScope != null) {
+                                homeConfigCache[activeScope] = config
+                            }
+                        },
+                        readTopReasons = { target, query -> accounts.readAnalytics(target.scope, query) },
+                        cachedTopReasons = activeScope?.let { homeTopReasonsCache[it] },
+                        onTopReasonsLoaded = { entries ->
+                            if (activeScope != null) {
+                                homeTopReasonsCache[activeScope] = entries
+                            }
+                        },
+                        onQuickSwitchProfile = quickSwitchCallback,
+                        onShowMessage = showMessage,
                     )
                 }
                 composable(DashboardTab.CONFIG.route) {
                     ActiveProfilePage(state, R.string.tab_config, selectProfile) { profile, label ->
-                        ConfigPage(accounts, profile, label, selectProfile) { writeInProgress = it }
+                        ConfigPage(
+                            accounts = accounts,
+                            profile = profile,
+                            accountLabel = label,
+                            onSelectProfile = selectProfile,
+                            onQuickSwitchProfile = quickSwitchCallback,
+                            initialCategoryRes = pendingConfigCategory,
+                            onInitialCategoryConsumed = { pendingConfigCategory = null },
+                        ) { writeInProgress = it }
                     }
                 }
                 composable(DashboardTab.ANALYTICS.route) {
                     ActiveProfilePage(state, R.string.analytics_open, selectProfile) { profile, label ->
-                        AnalyticsTab(profile, label, selectProfile) { accounts.readAnalytics(profile.scope, it) }
+                        AnalyticsTab(
+                            profile = profile,
+                            accountLabel = label,
+                            onSelectProfile = selectProfile,
+                            read = { accounts.readAnalytics(profile.scope, it) },
+                            readDevices = { loadDevices(profile) },
+                            onQuickSwitchProfile = quickSwitchCallback,
+                        )
                     }
                 }
                 composable(DashboardTab.LOGS.route) {
@@ -177,6 +317,17 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             downloadCsv = { accounts.downloadLogsCsv(profile.scope) },
                             clear = { accounts.clearLogs(profile.scope) },
                             onAddDomainRule = { kind, domain -> accounts.addDomainRule(profile.scope, kind, domain) },
+                            initialBlockedFilter = pendingLogsBlockedFilter,
+                            onInitialFilterConsumed = { pendingLogsBlockedFilter = false },
+                            readDevices = { loadDevices(profile) },
+                            initialAutoLive = pendingLogsAutoLive,
+                            onInitialAutoLiveConsumed = { pendingLogsAutoLive = false },
+                            onQuickSwitchProfile = quickSwitchCallback,
+                            onOpenConfigCategory = { categoryRes ->
+                                pendingConfigCategory = categoryRes
+                                selectTab(DashboardTab.CONFIG)
+                            },
+                            onShowMessage = showMessage,
                         )
                     }
                 }
@@ -192,8 +343,13 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             onInitialToolConsumed = { pendingMoreTool = null },
                             onLocalDataCleared = {
                                 homeOverviewCache.clear()
+                                recentBlockedCache.clear()
+                                homeConfigCache.clear()
+                                homeTopReasonsCache.clear()
                                 selectTab(DashboardTab.HOME)
                             },
+                            appearance = appearance,
+                            onAppearanceChange = onAppearanceChange,
                         )
                     }
                 }
@@ -223,7 +379,97 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
             }
         }
     }
+    if (showProfileSwitcher) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showProfileSwitcher = false },
+            sheetState = sheetState,
+        ) {
+            ProfileQuickSwitcherSheet(
+                profiles = accountProfiles,
+                selectedScope = state.selectedScope,
+                onSelect = { scope ->
+                    showProfileSwitcher = false
+                    accounts.selectProfile(scope)
+                },
+                onManageAll = {
+                    showProfileSwitcher = false
+                    selectProfile()
+                },
+            )
+        }
+    }
     BackHandler(enabled = writeInProgress) { }
+}
+
+@Composable
+private fun ProfileQuickSwitcherSheet(
+    profiles: List<ProfileRef>,
+    selectedScope: ProfileScope?,
+    onSelect: (ProfileScope) -> Unit,
+    onManageAll: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            stringResource(R.string.profile_switcher_title),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        DashboardSectionCard(contentPadding = 0.dp) {
+            profiles.forEachIndexed { index, target ->
+                val isSelected = target.scope == selectedScope
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(modifier = Modifier.weight(1f)) {
+                        CategoryRowItem(
+                            iconRes = R.drawable.ic_ui_shield,
+                            title = target.name ?: stringResource(R.string.unnamed_profile),
+                            subtitle =
+                                stringResource(
+                                    R.string.profile_details,
+                                    stringResource(target.role.label()),
+                                    target.scope.profileId.value,
+                                ),
+                            iconContainerColor =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                            iconContentColor =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            onClick = { onSelect(target.scope) },
+                        )
+                    }
+                }
+                if (index < profiles.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                }
+            }
+        }
+        FilledTonalButton(
+            onClick = onManageAll,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
+        ) {
+            Text(stringResource(R.string.profile_switcher_manage))
+        }
+    }
 }
 
 @Composable

@@ -6,15 +6,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +52,9 @@ import org.dnscompanion.app.accounts.domain.PresetManifest
 import org.dnscompanion.app.accounts.domain.PresetPreview
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.RestorationOutcome
+import org.dnscompanion.app.ui.DashboardSectionCard
+import org.dnscompanion.app.ui.FullScreenToolSurface
+import org.dnscompanion.app.ui.StatusPill
 
 @Composable
 internal fun PresetsDialog(
@@ -60,6 +68,7 @@ internal fun PresetsDialog(
     onApply: (PresetPreview, Set<Int>) -> Unit,
     onDismiss: () -> Unit,
     operationError: AccountError? = null,
+    fullScreen: Boolean = false,
 ) {
     val context = LocalContext.current
     var selectedManifest by remember { mutableStateOf<PresetManifest?>(null) }
@@ -109,90 +118,97 @@ internal fun PresetsDialog(
             }
         }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text(stringResource(R.string.presets_title)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilledTonalButton(onClick = { importLauncher.launch(arrayOf("application/json")) }, enabled = !busy) {
-                    Text(stringResource(R.string.presets_import))
-                }
-                presets.forEach { preset ->
-                    Column(Modifier.fillMaxWidth()) {
-                        Text(preset.title, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            stringResource(R.string.presets_variant_revision, preset.variant, preset.revision),
-                            style = MaterialTheme.typography.bodySmall,
+    val body: @Composable () -> Unit = {
+        Column(
+            modifier =
+                if (fullScreen) {
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+                } else {
+                    Modifier.verticalScroll(rememberScrollState())
+                },
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            FilledTonalButton(onClick = { importLauncher.launch(arrayOf("application/json")) }, enabled = !busy) {
+                Text(stringResource(R.string.presets_import))
+            }
+            presets.forEach { preset ->
+                DashboardSectionCard(contentPadding = 14.dp) {
+                    Text(preset.title, style = MaterialTheme.typography.titleMedium)
+                    StatusPill(
+                        text = stringResource(R.string.presets_variant_revision, preset.variant, preset.revision),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    val source = preset.source
+                    if (source.author != null && source.commit != null) {
+                        PresetLink(
+                            stringResource(R.string.presets_source_revision, source.author, source.commit.take(8)),
+                            source.url,
                         )
-                        val source = preset.source
-                        if (source.author != null && source.commit != null) {
-                            PresetLink(
-                                stringResource(R.string.presets_source_revision, source.author, source.commit.take(8)),
-                                source.url,
-                            )
+                    }
+                    preset.source.license?.let { license ->
+                        PresetLink(stringResource(R.string.presets_license, license), source.licenseUrl)
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                val computed = onPreview(preset)
+                                selectedManifest = preset
+                                preview = computed
+                                selectedIndices = computed.planned.map { it.index }.toSet()
+                                strippedSecrets = emptyList()
+                                exportedNotice = false
+                            },
+                            enabled = !busy,
+                        ) {
+                            Text(stringResource(R.string.snapshots_restore_preview))
                         }
-                        preset.source.license?.let { license ->
-                            PresetLink(stringResource(R.string.presets_license, license), source.licenseUrl)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = {
-                                    val computed = onPreview(preset)
-                                    selectedManifest = preset
-                                    preview = computed
-                                    selectedIndices = computed.planned.map { it.index }.toSet()
-                                    strippedSecrets = emptyList()
-                                    exportedNotice = false
-                                },
-                                enabled = !busy,
-                            ) {
-                                Text(stringResource(R.string.snapshots_restore_preview))
-                            }
-                            TextButton(
-                                onClick = {
-                                    selectedManifest = preset
-                                    exportLauncher.launch("${preset.id}.json")
-                                },
-                                enabled = !busy,
-                            ) {
-                                Text(stringResource(R.string.presets_export))
-                            }
+                        OutlinedButton(
+                            onClick = {
+                                selectedManifest = preset
+                                exportLauncher.launch("${preset.id}.json")
+                            },
+                            enabled = !busy,
+                        ) {
+                            Text(stringResource(R.string.presets_export))
                         }
                     }
                 }
-                if (exportedNotice) {
-                    Text(stringResource(R.string.presets_exported))
+            }
+            if (exportedNotice) {
+                Text(stringResource(R.string.presets_exported))
+            }
+            val err = localError ?: operationError
+            if (err != null) {
+                AccountErrorText(err)
+            }
+            if (strippedSecrets.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.snapshots_stripped_secrets, strippedSecrets.joinToString(", ")),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            val currentPreview = preview
+            if (currentPreview != null) {
+                currentPreview.highRiskReasons.forEach { reason ->
+                    Text(reason, color = MaterialTheme.colorScheme.error)
                 }
-                val err = localError ?: operationError
-                if (err != null) {
-                    AccountErrorText(err)
-                }
-                if (strippedSecrets.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.snapshots_stripped_secrets, strippedSecrets.joinToString(", ")),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                val currentPreview = preview
-                if (currentPreview != null) {
-                    currentPreview.highRiskReasons.forEach { reason ->
-                        Text(reason, color = MaterialTheme.colorScheme.error)
-                    }
-                    Text(
-                        stringResource(R.string.presets_planned_count, currentPreview.planned.size),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    if (currentPreview.planned.isEmpty()) {
-                        Text(stringResource(R.string.presets_no_changes))
-                    } else {
-                        currentPreview.planned.forEach { step ->
+                Text(
+                    stringResource(R.string.presets_planned_count, currentPreview.planned.size),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (currentPreview.planned.isEmpty()) {
+                    Text(stringResource(R.string.presets_no_changes))
+                } else {
+                    DashboardSectionCard(contentPadding = 12.dp) {
+                        currentPreview.planned.forEachIndexed { index, step ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 Checkbox(
                                     checked = step.index in selectedIndices,
@@ -206,50 +222,89 @@ internal fun PresetsDialog(
                                     },
                                     enabled = canEdit && !busy,
                                 )
-                                Text(step.summary, style = MaterialTheme.typography.bodySmall)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    StatusPill(
+                                        text = stringResource(R.string.diff_badge_planned),
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                    Text(step.summary, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            if (index < currentPreview.planned.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             }
                         }
                     }
-                    if (currentPreview.skipped.isNotEmpty()) {
-                        Text(
-                            stringResource(R.string.presets_skipped_heading, currentPreview.skipped.size),
-                            style = MaterialTheme.typography.titleSmall,
+                }
+                if (currentPreview.skipped.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.presets_skipped_heading, currentPreview.skipped.size),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    DashboardSectionCard(contentPadding = 12.dp) {
+                        currentPreview.skipped.forEachIndexed { index, skipped ->
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                StatusPill(
+                                    text = stringResource(R.string.diff_badge_skipped),
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    "${skipped.description} — ${skipped.reason}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (index < currentPreview.skipped.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            }
+                        }
+                    }
+                }
+                if (canEdit && selectedIndices.isNotEmpty()) {
+                    FilledTonalButton(
+                        onClick = { onApply(currentPreview, selectedIndices) },
+                        enabled = !busy,
+                    ) {
+                        Text(stringResource(R.string.presets_apply_confirm))
+                    }
+                }
+            }
+            if (outcome != null) {
+                outcome.steps.forEach { step ->
+                    val statusLabel =
+                        stringResource(
+                            when (step.status) {
+                                MutationStepStatus.VERIFIED -> R.string.snapshots_step_verified
+                                MutationStepStatus.UNVERIFIED -> R.string.snapshots_step_unverified
+                                MutationStepStatus.FAILED -> R.string.snapshots_step_failed
+                            },
                         )
-                        currentPreview.skipped.forEach { skipped ->
-                            Text("${skipped.description} — ${skipped.reason}", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    if (canEdit && selectedIndices.isNotEmpty()) {
-                        TextButton(
-                            onClick = { onApply(currentPreview, selectedIndices) },
-                            enabled = !busy,
-                        ) {
-                            Text(stringResource(R.string.presets_apply_confirm))
-                        }
-                    }
-                }
-                if (outcome != null) {
-                    outcome.steps.forEach { step ->
-                        val statusLabel =
-                            stringResource(
-                                when (step.status) {
-                                    MutationStepStatus.VERIFIED -> R.string.snapshots_step_verified
-                                    MutationStepStatus.UNVERIFIED -> R.string.snapshots_step_unverified
-                                    MutationStepStatus.FAILED -> R.string.snapshots_step_failed
-                                },
-                            )
-                        Text(stringResource(R.string.snapshots_restore_step, step.label, statusLabel))
-                    }
+                    Text(stringResource(R.string.snapshots_restore_step, step.label, statusLabel))
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                Text(stringResource(R.string.close_profile_action))
-            }
-        },
-    )
+        }
+    }
+    if (fullScreen) {
+        FullScreenToolSurface(titleRes = R.string.presets_title, onDismiss = onDismiss, busy = busy) { body() }
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.presets_title)) },
+            text = body,
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = onDismiss, enabled = !busy) {
+                    Text(stringResource(R.string.close_profile_action))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -281,6 +336,7 @@ internal fun BulkEditDialog(
     onExecute: (List<ProfileRef>, PresetManifest) -> Unit,
     onDismiss: () -> Unit,
     operationError: AccountError? = null,
+    fullScreen: Boolean = false,
 ) {
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedPreset by remember { mutableStateOf(presets.firstOrNull()) }
@@ -291,19 +347,34 @@ internal fun BulkEditDialog(
                 entries.all { it.preview == null || it.preview.manifest == selectedPreset }
         }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text(stringResource(R.string.bulk_title)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+    val body: @Composable () -> Unit = {
+        Column(
+            modifier =
+                if (fullScreen) {
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+                } else {
+                    Modifier.verticalScroll(rememberScrollState())
+                },
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DashboardSectionCard(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                contentPadding = 12.dp,
             ) {
-                Text(stringResource(R.string.bulk_no_rollback_note), style = MaterialTheme.typography.bodySmall)
-                operationError?.let { AccountErrorText(it) }
+                Text(
+                    stringResource(R.string.bulk_no_rollback_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
+            if (operationError != null) {
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    AccountErrorText(operationError)
+                }
+            }
+            DashboardSectionCard(contentPadding = 12.dp) {
                 Text(stringResource(R.string.bulk_select_targets), style = MaterialTheme.typography.titleSmall)
-                profiles.forEach { profile ->
+                profiles.forEachIndexed { index, profile ->
                     val id = profile.scope.profileId.value
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -317,16 +388,22 @@ internal fun BulkEditDialog(
                             enabled = !busy,
                         )
                         Column {
-                            Text(profile.name ?: stringResource(R.string.unnamed_profile))
+                            Text(profile.name ?: stringResource(R.string.unnamed_profile), style = MaterialTheme.typography.bodyMedium)
                             Text(
                                 stringResource(R.string.profile_details, stringResource(profile.role.label()), id),
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
+                    if (index < profiles.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    }
                 }
+            }
+            DashboardSectionCard(contentPadding = 12.dp) {
                 Text(stringResource(R.string.bulk_select_preset), style = MaterialTheme.typography.titleSmall)
-                presets.forEach { preset ->
+                presets.forEachIndexed { index, preset ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -336,54 +413,136 @@ internal fun BulkEditDialog(
                             onClick = { selectedPreset = preset },
                             enabled = !busy,
                         )
-                        Text(preset.title, style = MaterialTheme.typography.bodySmall)
+                        Text(preset.title, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (index < presets.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     }
                 }
-                val preset = selectedPreset
-                if (preset != null && chosenProfiles.isNotEmpty()) {
-                    TextButton(onClick = { onPreflight(chosenProfiles, preset) }, enabled = !busy) {
-                        Text(stringResource(R.string.bulk_preflight))
-                    }
+            }
+            val preset = selectedPreset
+            if (preset != null && chosenProfiles.isNotEmpty()) {
+                FilledTonalButton(onClick = { onPreflight(chosenProfiles, preset) }, enabled = !busy) {
+                    Text(stringResource(R.string.bulk_preflight))
                 }
-                if (reviewed != null) {
-                    reviewed.forEach { entry ->
+            }
+            if (reviewed != null) {
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    reviewed.forEachIndexed { index, entry ->
                         val name = entry.profile.name ?: entry.profile.scope.profileId.value
-                        val detail =
+                        val badgeText =
                             if (entry.canApply) {
                                 stringResource(R.string.presets_planned_count, entry.preview?.planned?.size ?: 0)
                             } else {
-                                "${stringResource(R.string.bulk_status_skipped)} (${entry.skipReason.orEmpty()})"
+                                stringResource(R.string.bulk_status_skipped)
                             }
-                        Text("$name — $detail", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (preset != null && summary == null && reviewed.any { it.canApply }) {
-                        TextButton(onClick = { onExecute(chosenProfiles, preset) }, enabled = !busy) {
-                            Text(stringResource(R.string.bulk_apply_confirm))
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                StatusPill(
+                                    text = badgeText,
+                                    containerColor =
+                                        if (entry.canApply) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                    contentColor =
+                                        if (entry.canApply) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                )
+                            }
+                            if (!entry.canApply && !entry.skipReason.isNullOrBlank()) {
+                                Text(
+                                    entry.skipReason,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (index < reviewed.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         }
                     }
                 }
-                if (summary != null) {
-                    summary.outcomes.forEach { outcome ->
-                        val statusLabel =
-                            stringResource(
-                                when (outcome.status) {
-                                    BulkTargetStatus.VERIFIED -> R.string.bulk_status_verified
-                                    BulkTargetStatus.PARTIAL -> R.string.bulk_status_partial
-                                    BulkTargetStatus.SKIPPED -> R.string.bulk_status_skipped
-                                    BulkTargetStatus.FAILED -> R.string.bulk_status_failed
-                                },
-                            )
-                        val name = outcome.profileName ?: outcome.scope.profileId.value
-                        Text("$name: $statusLabel", style = MaterialTheme.typography.bodyMedium)
+                if (preset != null && summary == null && reviewed.any { it.canApply }) {
+                    FilledTonalButton(onClick = { onExecute(chosenProfiles, preset) }, enabled = !busy) {
+                        Text(stringResource(R.string.bulk_apply_confirm))
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                Text(stringResource(R.string.close_profile_action))
+            if (summary != null) {
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    summary.outcomes.forEachIndexed { index, outcome ->
+                        val (statusRes, container, content) =
+                            when (outcome.status) {
+                                BulkTargetStatus.VERIFIED ->
+                                    Triple(
+                                        R.string.bulk_status_verified,
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                BulkTargetStatus.PARTIAL ->
+                                    Triple(
+                                        R.string.bulk_status_partial,
+                                        MaterialTheme.colorScheme.tertiaryContainer,
+                                        MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
+                                BulkTargetStatus.SKIPPED ->
+                                    Triple(
+                                        R.string.bulk_status_skipped,
+                                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                BulkTargetStatus.FAILED ->
+                                    Triple(
+                                        R.string.bulk_status_failed,
+                                        MaterialTheme.colorScheme.errorContainer,
+                                        MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                            }
+                        val name = outcome.profileName ?: outcome.scope.profileId.value
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            StatusPill(
+                                text = stringResource(statusRes),
+                                containerColor = container,
+                                contentColor = content,
+                            )
+                        }
+                        if (index < summary.outcomes.lastIndex) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        }
+                    }
+                }
             }
-        },
-    )
+        }
+    }
+    if (fullScreen) {
+        FullScreenToolSurface(titleRes = R.string.bulk_title, onDismiss = onDismiss, busy = busy) { body() }
+    } else {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.bulk_title)) },
+            text = body,
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = onDismiss, enabled = !busy) {
+                    Text(stringResource(R.string.close_profile_action))
+                }
+            },
+        )
+    }
 }

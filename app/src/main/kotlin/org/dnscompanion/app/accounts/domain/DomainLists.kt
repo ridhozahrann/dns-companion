@@ -48,6 +48,39 @@ object DomainNormalizer {
         return ascii
     }
 
+    fun extractHostFromUrlOrDomain(raw: String): String {
+        var value = raw.trim()
+        val schemeIndex = value.indexOf("://")
+        if (schemeIndex >= 0) {
+            value = value.substring(schemeIndex + 3)
+        }
+        value =
+            value
+                .substringBefore('/')
+                .substringBefore('?')
+                .substringBefore('#')
+        val atIndex = value.lastIndexOf('@')
+        if (atIndex >= 0) {
+            value = value.substring(atIndex + 1)
+        }
+        val colonIndex = value.indexOf(':')
+        if (colonIndex >= 0 && !value.startsWith('[')) {
+            value = value.substring(0, colonIndex)
+        }
+        return value.trim().trimEnd('.')
+    }
+
+    fun rootDomainHint(domain: String): String? {
+        val parts =
+            domain
+                .trim()
+                .trimEnd('.')
+                .split('.')
+                .filter { it.isNotEmpty() }
+        if (parts.size < 3) return null
+        return "${parts[parts.size - 2]}.${parts[parts.size - 1]}"
+    }
+
     fun parseBulkInput(raw: String): List<String> {
         val seen = linkedSetOf<String>()
         raw.lineSequence().forEach { line ->

@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +65,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.ui.BackActionButton
 import org.dnscompanion.app.ui.DashboardSectionCard
 import org.dnscompanion.app.ui.GroupLabel
+import org.dnscompanion.app.ui.NumberedStepRow
 import org.dnscompanion.app.ui.StatusPill
 import org.dnscompanion.app.ui.TonalIconBadge
 
@@ -346,7 +348,26 @@ private fun AddAccountForm(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.add_account_steps_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    NumberedStepRow("1", R.string.add_account_step_1)
+                    NumberedStepRow("2", R.string.add_account_step_2)
+                    NumberedStepRow("3", R.string.add_account_step_3)
+                }
+            }
+            FilledTonalButton(
                 onClick = {
                     browserUnavailable =
                         try {
@@ -357,6 +378,7 @@ private fun AddAccountForm(
                         }
                 },
                 enabled = !submitting,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Text(stringResource(R.string.open_nextdns_account))
             }

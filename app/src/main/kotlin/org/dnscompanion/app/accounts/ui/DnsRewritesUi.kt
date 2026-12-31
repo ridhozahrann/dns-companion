@@ -2,9 +2,12 @@
 
 package org.dnscompanion.app.accounts.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -22,6 +25,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -75,6 +81,9 @@ internal fun LazyListScope.rewritesSection(
             }
         else ->
             items(rewrites) { rewrite ->
+                val context = LocalContext.current
+                val haptics = LocalHapticFeedback.current
+                var copied by remember(rewrite.name) { mutableStateOf(false) }
                 val answer =
                     if (rewrite.type != null) {
                         stringResource(R.string.config_rewrite_answer, rewrite.type, rewrite.answer)
@@ -92,8 +101,18 @@ internal fun LazyListScope.rewritesSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     val id = rewrite.id
-                    if (editable && id != null && onRemove != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("hostname", rewrite.name))
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                copied = true
+                            },
+                        ) {
+                            Text(stringResource(if (copied) R.string.config_copied else R.string.config_copy))
+                        }
+                        if (editable && id != null && onRemove != null) {
                             TextButton(onClick = { onOpenEdit(rewrite) }, enabled = !isBusy) {
                                 Text(stringResource(R.string.config_rewrite_edit))
                             }

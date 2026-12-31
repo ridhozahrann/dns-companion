@@ -3,6 +3,7 @@
 package org.dnscompanion.app.accounts.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class DomainListsTest {
@@ -38,5 +39,15 @@ class DomainListsTest {
         assertEquals(listOf("new.example"), diff.added)
         assertEquals(listOf("old.example"), diff.removed)
         assertEquals(listOf("example.com"), diff.updated)
+    }
+
+    @Test
+    fun extractsHostFromUrlsAndProvidesRootDomainHint() {
+        assertEquals("ads.example.com", DomainNormalizer.extractHostFromUrlOrDomain("https://ads.example.com/track?id=1#top"))
+        assertEquals("sub.example.org", DomainNormalizer.extractHostFromUrlOrDomain("  http://user@sub.example.org:8443/path. "))
+        assertEquals("example.com", DomainNormalizer.extractHostFromUrlOrDomain("example.com."))
+        assertEquals("example.com", DomainNormalizer.rootDomainHint("ads.tracker.example.com"))
+        assertNull(DomainNormalizer.rootDomainHint("example.com"))
+        assertNull(DomainNormalizer.rootDomainHint("zip"))
     }
 }

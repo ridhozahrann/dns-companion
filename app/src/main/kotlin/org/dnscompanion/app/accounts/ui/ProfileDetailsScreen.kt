@@ -5,34 +5,55 @@ package org.dnscompanion.app.accounts.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -56,12 +77,18 @@ import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
 import org.dnscompanion.app.ui.BackActionButton
 import org.dnscompanion.app.ui.CategoryRowItem
+import org.dnscompanion.app.ui.CompactProfileBar
 import org.dnscompanion.app.ui.DashboardSectionCard
+import org.dnscompanion.app.ui.EmptyStateCard
+import org.dnscompanion.app.ui.GroupedCardItem
+import org.dnscompanion.app.ui.MascotMood
 import org.dnscompanion.app.ui.ProfileHeaderCard
+import org.dnscompanion.app.ui.StatusPill
 import java.text.DateFormat
 import java.time.format.TextStyle
 import java.util.Date
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProfileDetailsScreen(
     profile: ProfileRef,
@@ -70,6 +97,9 @@ internal fun ProfileDetailsScreen(
     onRefresh: () -> Unit,
     onBack: (() -> Unit)? = null,
     onSelectProfile: (() -> Unit)? = null,
+    onQuickSwitchProfile: (() -> Unit)? = null,
+    initialCategoryRes: Int? = null,
+    onInitialCategoryConsumed: () -> Unit = {},
     @StringRes headingRes: Int = R.string.open_profile_details,
     pendingSetting: ProfileSetting? = null,
     busyAction: Boolean = false,
@@ -107,6 +137,11 @@ internal fun ProfileDetailsScreen(
     var editingRecreation by remember { mutableStateOf(false) }
     var allowlistSearch by remember(profile.scope) { mutableStateOf("") }
     var denylistSearch by remember(profile.scope) { mutableStateOf("") }
+    var allowlistFilter by remember(profile.scope) { mutableStateOf(DomainFilterMode.ALL) }
+    var denylistFilter by remember(profile.scope) { mutableStateOf(DomainFilterMode.ALL) }
+    var allowlistSortAz by remember(profile.scope) { mutableStateOf(false) }
+    var denylistSortAz by remember(profile.scope) { mutableStateOf(false) }
+    var settingsSearch by remember(profile.scope) { mutableStateOf("") }
     var addDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
     var replaceDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
     var showAddRewrite by remember { mutableStateOf(false) }
@@ -124,196 +159,285 @@ internal fun ProfileDetailsScreen(
         }
     val selectedCategory = if (configuration != null) activeCategory else null
 
+    LaunchedEffect(initialCategoryRes, configuration) {
+        if (initialCategoryRes != null && configuration != null) {
+            activeCategory = initialCategoryRes
+            onInitialCategoryConsumed()
+        }
+    }
+
     BackHandler(enabled = selectedCategory != null) { activeCategory = null }
 
-    LazyColumn(
+    PullToRefreshBox(
+        isRefreshing = state is ProfileDetailsState.Loading,
+        onRefresh = { if (!isBusy) onRefresh() },
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (selectedCategory == null) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (onBack != null) {
-                        BackActionButton(onClick = onBack)
-                    }
-                    Text(
-                        stringResource(headingRes),
-                        modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                    ProfileHeaderCard(
-                        profile = displayProfile,
-                        accountLabel = accountLabel,
-                        onSelectProfile = onSelectProfile,
-                        enabled = !isBusy,
-                        showProfileId = true,
-                    )
-                }
-            }
-            if (!profile.role.canEditConfiguration()) {
-                item {
-                    DashboardSectionCard(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                        contentPadding = 12.dp,
-                    ) {
-                        Text(
-                            stringResource(R.string.config_read_only_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            }
-            if (isBusy || settingNotice != null || settingError != null) {
-                item {
-                    ConfigurationFeedbackBanner(isBusy, settingNotice, settingError)
-                }
-            }
-            item {
-                when (state) {
-                    ProfileDetailsState.Loading -> {
-                        DashboardSectionCard {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
+        AnimatedContent(
+            targetState = selectedCategory,
+            transitionSpec = {
+                val forward = targetState != null
+                (
+                    fadeIn(animationSpec = tween(180)) +
+                        slideInHorizontally(animationSpec = tween(180)) { if (forward) it / 8 else -it / 8 }
+                ) togetherWith (
+                    fadeOut(animationSpec = tween(140)) +
+                        slideOutHorizontally(animationSpec = tween(140)) { if (forward) -it / 8 else it / 8 }
+                )
+            },
+            label = "configCategoryTransition",
+        ) { currentCategory ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (currentCategory == null) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (onBack != null) {
+                                BackActionButton(onClick = onBack)
+                            }
                             Text(
-                                stringResource(R.string.loading_profile_details),
-                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                stringResource(headingRes),
+                                modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall,
                             )
-                        }
-                    }
-                    is ProfileDetailsState.Failed -> {
-                        DashboardSectionCard {
-                            AccountErrorText(state.error)
-                            TextButton(onClick = onRefresh) { Text(stringResource(R.string.retry)) }
-                        }
-                    }
-                    is ProfileDetailsState.Ready -> {
-                        val locale = LocalConfiguration.current.locales[0]
-                        val fetched =
-                            DateFormat
-                                .getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
-                                .format(Date.from(state.details.fetchedAt))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                stringResource(R.string.profile_details_fetched, fetched),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = onRefresh, enabled = !isBusy) {
-                                Text(stringResource(R.string.refresh_configuration))
+                            if (onSelectProfile != null) {
+                                CompactProfileBar(
+                                    profile = displayProfile,
+                                    accountLabel = accountLabel,
+                                    onSelectProfile = onSelectProfile,
+                                    enabled = !isBusy,
+                                    showProfileId = true,
+                                    onQuickSwitch = onQuickSwitchProfile,
+                                )
+                            } else {
+                                ProfileHeaderCard(
+                                    profile = displayProfile,
+                                    accountLabel = accountLabel,
+                                    enabled = !isBusy,
+                                    showProfileId = true,
+                                )
                             }
                         }
                     }
-                }
-            }
-            if (configuration != null) {
-                item {
-                    ConfigurationCategoryHub(
+                    if (!profile.role.canEditConfiguration()) {
+                        item {
+                            DashboardSectionCard(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                contentPadding = 12.dp,
+                            ) {
+                                Text(
+                                    stringResource(R.string.config_read_only_notice),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                    }
+                    if (isBusy || settingNotice != null || settingError != null) {
+                        item {
+                            ConfigurationFeedbackBanner(isBusy, settingNotice, settingError)
+                        }
+                    }
+                    item {
+                        when (state) {
+                            ProfileDetailsState.Loading -> {
+                                DashboardSectionCard {
+                                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    Text(
+                                        stringResource(R.string.loading_profile_details),
+                                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    )
+                                }
+                            }
+                            is ProfileDetailsState.Failed -> {
+                                DashboardSectionCard {
+                                    AccountErrorText(state.error)
+                                    TextButton(onClick = onRefresh) { Text(stringResource(R.string.retry)) }
+                                }
+                            }
+                            is ProfileDetailsState.Ready -> {
+                                val locale = LocalConfiguration.current.locales[0]
+                                val fetched =
+                                    DateFormat
+                                        .getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
+                                        .format(Date.from(state.details.fetchedAt))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        stringResource(R.string.profile_details_fetched, fetched),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(onClick = onRefresh, enabled = !isBusy) {
+                                        Text(stringResource(R.string.refresh_configuration))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (configuration != null) {
+                        item {
+                            OutlinedTextField(
+                                value = settingsSearch,
+                                onValueChange = { settingsSearch = it },
+                                label = { Text(stringResource(R.string.config_search_settings)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_ui_search),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                },
+                                trailingIcon =
+                                    if (settingsSearch.isNotEmpty()) {
+                                        {
+                                            TextButton(onClick = { settingsSearch = "" }) {
+                                                Text(stringResource(R.string.clear_search))
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        val query = settingsSearch.trim()
+                        if (query.isNotBlank()) {
+                            item {
+                                GlobalSettingsSearchResults(
+                                    query = query,
+                                    config = configuration,
+                                    profileRole = profile.role,
+                                    isBusy = isBusy,
+                                    onToggleSecurity = onToggleSecurity,
+                                    onTogglePrivacy = onTogglePrivacy,
+                                    onToggleParental = onToggleParental,
+                                    onToggleSettings = onToggleSettings,
+                                )
+                            }
+                        } else {
+                            item {
+                                ConfigurationCategoryHub(
+                                    config = configuration,
+                                    onOpenCategory = { activeCategory = it },
+                                )
+                            }
+                        }
+                    }
+                } else if (configuration != null) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BackActionButton(
+                                onClick = { activeCategory = null },
+                                labelRes = R.string.config_categories_back,
+                            )
+                            Text(
+                                stringResource(currentCategory),
+                                modifier = Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                        }
+                    }
+                    if (!profile.role.canEditConfiguration()) {
+                        item {
+                            DashboardSectionCard(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                contentPadding = 12.dp,
+                            ) {
+                                Text(
+                                    stringResource(R.string.config_read_only_notice),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                    }
+                    if (isBusy || settingNotice != null || settingError != null) {
+                        item {
+                            ConfigurationFeedbackBanner(isBusy, settingNotice, settingError)
+                        }
+                    }
+                    configurationCategoryDetail(
+                        categoryRes = currentCategory,
                         config = configuration,
-                        onOpenCategory = { activeCategory = it },
+                        profileRole = profile.role,
+                        isBusy = isBusy,
+                        blocklistCatalog = blocklistCatalog,
+                        nativeCatalog = nativeCatalog,
+                        servicesCatalog = servicesCatalog,
+                        categoriesCatalog = categoriesCatalog,
+                        onToggleSecurity = onToggleSecurity,
+                        onTogglePrivacy = onTogglePrivacy,
+                        onToggleParental = onToggleParental,
+                        onToggleSettings = onToggleSettings,
+                        onOpenPicker = { kind ->
+                            pickerKind = kind
+                            val catalog = if (kind == PrivacyCatalogKind.BLOCKLISTS) blocklistCatalog else nativeCatalog
+                            if (catalog is CatalogState.Idle || catalog is CatalogState.Failed) {
+                                onLoadCatalog?.invoke(kind)
+                            }
+                        },
+                        onRemovePrivacyItem = onRemovePrivacyItem,
+                        onOpenParentalPicker = { kind ->
+                            parentalPickerKind = kind
+                            val catalog = if (kind == ParentalCatalogKind.SERVICES) servicesCatalog else categoriesCatalog
+                            if (catalog is CatalogState.Idle || catalog is CatalogState.Failed) {
+                                onLoadParentalCatalog?.invoke(kind)
+                            }
+                        },
+                        onUpdateParentalRule = onUpdateParentalRule,
+                        onRemoveParentalRule = onRemoveParentalRule,
+                        onEditRecreation =
+                            if (onUpdateRecreation != null) {
+                                { editingRecreation = true }
+                            } else {
+                                null
+                            },
+                        allowlistSearch = allowlistSearch,
+                        denylistSearch = denylistSearch,
+                        onAllowlistSearchChange = { allowlistSearch = it },
+                        onDenylistSearchChange = { denylistSearch = it },
+                        allowlistFilter = allowlistFilter,
+                        denylistFilter = denylistFilter,
+                        onAllowlistFilterChange = { allowlistFilter = it },
+                        onDenylistFilterChange = { denylistFilter = it },
+                        allowlistSortAz = allowlistSortAz,
+                        denylistSortAz = denylistSortAz,
+                        onAllowlistSortAzChange = { allowlistSortAz = it },
+                        onDenylistSortAzChange = { denylistSortAz = it },
+                        onOpenAddDomain = { addDomainKind = it },
+                        onOpenReplaceDomain = { replaceDomainKind = it },
+                        onToggleDomainRule = onToggleDomainRule,
+                        onRemoveDomainRule = onRemoveDomainRule,
+                        canEditDomains = onAddDomainRule != null && onReplaceDomainList != null,
+                        onOpenAddRewrite = { showAddRewrite = true },
+                        onOpenEditRewrite = { editingRewrite = it },
+                        onRemoveRewrite = onRemoveRewrite,
+                        canEditRewrites = onAddRewrite != null && onReplaceRewrite != null && onRemoveRewrite != null,
+                        onOpenRetention =
+                            if (onUpdateRetention != null) {
+                                { showRetentionDialog = true }
+                            } else {
+                                null
+                            },
+                        onOpenLocation =
+                            if (onUpdateLogLocation != null) {
+                                { showLocationDialog = true }
+                            } else {
+                                null
+                            },
                     )
                 }
             }
-        } else if (configuration != null) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BackActionButton(
-                        onClick = { activeCategory = null },
-                        labelRes = R.string.config_categories_back,
-                    )
-                    Text(
-                        stringResource(selectedCategory),
-                        modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                }
-            }
-            if (!profile.role.canEditConfiguration()) {
-                item {
-                    DashboardSectionCard(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                        contentPadding = 12.dp,
-                    ) {
-                        Text(
-                            stringResource(R.string.config_read_only_notice),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            }
-            if (isBusy || settingNotice != null || settingError != null) {
-                item {
-                    ConfigurationFeedbackBanner(isBusy, settingNotice, settingError)
-                }
-            }
-            configurationCategoryDetail(
-                categoryRes = selectedCategory,
-                config = configuration,
-                profileRole = profile.role,
-                isBusy = isBusy,
-                blocklistCatalog = blocklistCatalog,
-                nativeCatalog = nativeCatalog,
-                servicesCatalog = servicesCatalog,
-                categoriesCatalog = categoriesCatalog,
-                onToggleSecurity = onToggleSecurity,
-                onTogglePrivacy = onTogglePrivacy,
-                onToggleParental = onToggleParental,
-                onToggleSettings = onToggleSettings,
-                onOpenPicker = { kind ->
-                    pickerKind = kind
-                    val catalog = if (kind == PrivacyCatalogKind.BLOCKLISTS) blocklistCatalog else nativeCatalog
-                    if (catalog is CatalogState.Idle || catalog is CatalogState.Failed) {
-                        onLoadCatalog?.invoke(kind)
-                    }
-                },
-                onRemovePrivacyItem = onRemovePrivacyItem,
-                onOpenParentalPicker = { kind ->
-                    parentalPickerKind = kind
-                    val catalog = if (kind == ParentalCatalogKind.SERVICES) servicesCatalog else categoriesCatalog
-                    if (catalog is CatalogState.Idle || catalog is CatalogState.Failed) {
-                        onLoadParentalCatalog?.invoke(kind)
-                    }
-                },
-                onUpdateParentalRule = onUpdateParentalRule,
-                onRemoveParentalRule = onRemoveParentalRule,
-                onEditRecreation =
-                    if (onUpdateRecreation != null) {
-                        { editingRecreation = true }
-                    } else {
-                        null
-                    },
-                allowlistSearch = allowlistSearch,
-                denylistSearch = denylistSearch,
-                onAllowlistSearchChange = { allowlistSearch = it },
-                onDenylistSearchChange = { denylistSearch = it },
-                onOpenAddDomain = { addDomainKind = it },
-                onOpenReplaceDomain = { replaceDomainKind = it },
-                onToggleDomainRule = onToggleDomainRule,
-                onRemoveDomainRule = onRemoveDomainRule,
-                canEditDomains = onAddDomainRule != null && onReplaceDomainList != null,
-                onOpenAddRewrite = { showAddRewrite = true },
-                onOpenEditRewrite = { editingRewrite = it },
-                onRemoveRewrite = onRemoveRewrite,
-                canEditRewrites = onAddRewrite != null && onReplaceRewrite != null && onRemoveRewrite != null,
-                onOpenRetention =
-                    if (onUpdateRetention != null) {
-                        { showRetentionDialog = true }
-                    } else {
-                        null
-                    },
-                onOpenLocation =
-                    if (onUpdateLogLocation != null) {
-                        { showLocationDialog = true }
-                    } else {
-                        null
-                    },
-            )
         }
     }
     if (showRetentionDialog && configuration != null && onUpdateRetention != null) {
@@ -482,6 +606,77 @@ private data class CategoryItemSpec(
 )
 
 @Composable
+private fun GlobalSettingsSearchResults(
+    query: String,
+    config: ProfileConfiguration,
+    profileRole: ProfileRole,
+    isBusy: Boolean,
+    onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)?,
+    onTogglePrivacy: ((ProfileSetting, Boolean) -> Unit)?,
+    onToggleParental: ((ProfileSetting, Boolean) -> Unit)?,
+    onToggleSettings: ((ProfileSetting, Boolean) -> Unit)?,
+) {
+    val matches = mutableListOf<ProfileSetting>()
+    for (setting in ProfileSetting.entries) {
+        if (setting.group !in config.availableGroups) continue
+        val title = stringResource(setting.label())
+        val description = stringResource(setting.descriptionRes())
+        if (title.contains(query, ignoreCase = true) || description.contains(query, ignoreCase = true)) {
+            matches += setting
+        }
+    }
+    if (matches.isEmpty()) {
+        EmptyStateCard(
+            iconRes = R.drawable.ic_ui_search,
+            titleRes = R.string.config_search_no_matches,
+            showArtwork = true,
+            mascotMood = MascotMood.CURIOUS,
+        )
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        matches.forEachIndexed { index, setting ->
+            val current = config.settings[setting]
+            val isPreview = setting.isPreview()
+            val toggle =
+                when (setting.group) {
+                    ProfileGroup.SECURITY -> onToggleSecurity
+                    ProfileGroup.PRIVACY -> onTogglePrivacy
+                    ProfileGroup.PARENTAL -> onToggleParental
+                    ProfileGroup.SETTINGS -> onToggleSettings
+                }
+            GroupedCardItem(
+                isFirst = index == 0,
+                isLast = index == matches.lastIndex,
+            ) {
+                if (profileRole.canEditConfiguration() && current != null && toggle != null) {
+                    SettingSwitchRow(
+                        label = stringResource(setting.label()),
+                        description = stringResource(setting.descriptionRes()),
+                        checked = current,
+                        enabled = !isBusy,
+                        isPreview = isPreview,
+                        onCheckedChange = { toggle(setting, it) },
+                    )
+                } else {
+                    ValueRow(
+                        label = stringResource(setting.label()),
+                        value = flagLabel(current),
+                        description = stringResource(setting.descriptionRes()),
+                        isPreview = isPreview,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun ProfileSetting.isPreview(): Boolean =
+    this == ProfileSetting.DATA_DROP ||
+        this == ProfileSetting.RESIDENTIAL_HOSTING ||
+        this == ProfileSetting.DNS_PAYLOAD
+
+@Composable
 private fun ConfigurationCategoryHub(
     config: ProfileConfiguration,
     onOpenCategory: (Int) -> Unit,
@@ -630,6 +825,14 @@ private fun LazyListScope.configurationCategoryDetail(
     denylistSearch: String,
     onAllowlistSearchChange: (String) -> Unit,
     onDenylistSearchChange: (String) -> Unit,
+    allowlistFilter: DomainFilterMode = DomainFilterMode.ALL,
+    denylistFilter: DomainFilterMode = DomainFilterMode.ALL,
+    onAllowlistFilterChange: (DomainFilterMode) -> Unit = {},
+    onDenylistFilterChange: (DomainFilterMode) -> Unit = {},
+    allowlistSortAz: Boolean = false,
+    denylistSortAz: Boolean = false,
+    onAllowlistSortAzChange: (Boolean) -> Unit = {},
+    onDenylistSortAzChange: (Boolean) -> Unit = {},
     onOpenAddDomain: (DomainListKind) -> Unit,
     onOpenReplaceDomain: (DomainListKind) -> Unit,
     onToggleDomainRule: ((DomainListKind, String, Boolean) -> Unit)?,
@@ -662,8 +865,13 @@ private fun LazyListScope.configurationCategoryDetail(
                     }
                 }
             }
-            items(ProfileSetting.entries.filter { it.group == group }) { setting ->
+            val groupSettings = ProfileSetting.entries.filter { it.group == group }
+            itemsIndexed(groupSettings) { index, setting ->
                 val current = config.settings[setting]
+                val isPreview =
+                    setting == ProfileSetting.DATA_DROP ||
+                        setting == ProfileSetting.RESIDENTIAL_HOSTING ||
+                        setting == ProfileSetting.DNS_PAYLOAD
                 val toggle =
                     when (group) {
                         ProfileGroup.SECURITY -> onToggleSecurity
@@ -671,17 +879,28 @@ private fun LazyListScope.configurationCategoryDetail(
                         ProfileGroup.PARENTAL -> onToggleParental
                         ProfileGroup.SETTINGS -> onToggleSettings
                     }
-                if (profileRole.canEditConfiguration() && current != null && toggle != null) {
-                    SettingSwitchRow(
-                        label = stringResource(setting.label()),
-                        checked = current,
-                        enabled = !isBusy,
-                        onCheckedChange = { toggle(setting, it) },
-                    )
-                } else {
-                    ValueRow(stringResource(setting.label()), flagLabel(current))
+                GroupedCardItem(
+                    isFirst = index == 0,
+                    isLast = index == groupSettings.lastIndex,
+                ) {
+                    if (profileRole.canEditConfiguration() && current != null && toggle != null) {
+                        SettingSwitchRow(
+                            label = stringResource(setting.label()),
+                            description = stringResource(setting.descriptionRes()),
+                            checked = current,
+                            enabled = !isBusy,
+                            isPreview = isPreview,
+                            onCheckedChange = { toggle(setting, it) },
+                        )
+                    } else {
+                        ValueRow(
+                            label = stringResource(setting.label()),
+                            value = flagLabel(current),
+                            description = stringResource(setting.descriptionRes()),
+                            isPreview = isPreview,
+                        )
+                    }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             }
             when (group) {
                 ProfileGroup.SECURITY -> Unit
@@ -807,6 +1026,10 @@ private fun LazyListScope.configurationCategoryDetail(
                     onOpenReplace = onOpenReplaceDomain,
                     onToggleActive = onToggleDomainRule,
                     onRemove = onRemoveDomainRule,
+                    filterMode = allowlistFilter,
+                    onFilterModeChange = onAllowlistFilterChange,
+                    sortAlphabetically = allowlistSortAz,
+                    onSortChange = onAllowlistSortAzChange,
                 )
             R.string.config_denylist ->
                 domainListSection(
@@ -820,6 +1043,10 @@ private fun LazyListScope.configurationCategoryDetail(
                     onOpenReplace = onOpenReplaceDomain,
                     onToggleActive = onToggleDomainRule,
                     onRemove = onRemoveDomainRule,
+                    filterMode = denylistFilter,
+                    onFilterModeChange = onDenylistFilterChange,
+                    sortAlphabetically = denylistSortAz,
+                    onSortChange = onDenylistSortAzChange,
                 )
             R.string.config_rewrites ->
                 rewritesSection(
@@ -894,10 +1121,44 @@ private fun LazyListScope.emptyRow(
 private fun ValueRow(
     label: String,
     value: String? = null,
+    description: String? = null,
+    isPreview: Boolean = false,
 ) {
     ListItem(
-        headlineContent = { Text(label) },
-        supportingContent = value?.let { { Text(it) } },
+        headlineContent = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(label)
+                if (isPreview) {
+                    StatusPill(
+                        text = stringResource(R.string.config_preview_badge),
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+        },
+        supportingContent =
+            if (value != null || description != null) {
+                {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (description != null) {
+                            Text(
+                                description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (value != null) {
+                            Text(value, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            } else {
+                null
+            },
     )
 }
 
@@ -906,15 +1167,46 @@ private fun SettingSwitchRow(
     label: String,
     checked: Boolean,
     enabled: Boolean,
+    description: String? = null,
+    isPreview: Boolean = false,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     ListItem(
-        headlineContent = { Text(label) },
-        supportingContent = { Text(flagLabel(checked)) },
+        headlineContent = {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(label)
+                if (isPreview) {
+                    StatusPill(
+                        text = stringResource(R.string.config_preview_badge),
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+        },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (description != null) {
+                    Text(
+                        description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(flagLabel(checked), style = MaterialTheme.typography.labelMedium)
+            }
+        },
         trailingContent = {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = { next ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(next)
+                },
                 enabled = enabled,
             )
         },
@@ -938,7 +1230,7 @@ private fun LazyListScope.privacyCatalogSection(
         selectedIds == null -> emptyRow(R.string.configuration_unavailable)
         selectedIds.isEmpty() -> emptyRow(R.string.config_no_entries)
         else ->
-            items(selectedIds) { id ->
+            itemsIndexed(selectedIds) { index, id ->
                 val entry = catalogMap?.get(id)
                 val headline = entry?.name ?: id
                 val supporting =
@@ -947,36 +1239,41 @@ private fun LazyListScope.privacyCatalogSection(
                         catalogMap != null && entry == null -> stringResource(R.string.config_privacy_unknown_entry)
                         else -> null
                     }
-                ListItem(
-                    headlineContent = { Text(headline) },
-                    supportingContent =
-                        if (supporting != null) {
-                            { Text(supporting) }
-                        } else {
-                            null
-                        },
-                    trailingContent =
-                        if (editable && onRemove != null) {
-                            {
-                                TextButton(
-                                    onClick = { onRemove(kind, id) },
-                                    enabled = !isBusy,
-                                ) {
-                                    Text(stringResource(R.string.config_privacy_remove))
+                GroupedCardItem(
+                    isFirst = index == 0,
+                    isLast = index == selectedIds.lastIndex,
+                ) {
+                    ListItem(
+                        headlineContent = { Text(headline) },
+                        supportingContent =
+                            if (supporting != null) {
+                                { Text(supporting) }
+                            } else {
+                                null
+                            },
+                        trailingContent =
+                            if (editable && onRemove != null) {
+                                {
+                                    TextButton(
+                                        onClick = { onRemove(kind, id) },
+                                        enabled = !isBusy,
+                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    ) {
+                                        Text(stringResource(R.string.config_privacy_remove))
+                                    }
                                 }
-                            }
-                        } else {
-                            null
-                        },
-                )
+                            } else {
+                                null
+                            },
+                    )
+                }
             }
     }
     if (editable) {
         item {
-            TextButton(
+            FilledTonalButton(
                 onClick = { onOpenPicker(kind) },
                 enabled = !isBusy,
-                modifier = Modifier.padding(horizontal = 8.dp),
             ) {
                 Text(stringResource(addLabel))
             }
@@ -999,8 +1296,10 @@ private fun PrivacyCatalogPickerDialog(
             PrivacyCatalogKind.BLOCKLISTS -> R.string.config_privacy_add_blocklist
             PrivacyCatalogKind.NATIVES -> R.string.config_privacy_add_native
         }
+    var search by remember(kind) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(title)) },
         text = {
             Column(
@@ -1024,28 +1323,68 @@ private fun PrivacyCatalogPickerDialog(
                         if (available.isEmpty()) {
                             Text(stringResource(R.string.config_catalog_all_added))
                         } else {
-                            available.forEach { entry ->
-                                ListItem(
-                                    headlineContent = { Text(entry.name ?: entry.id) },
-                                    supportingContent =
-                                        when {
-                                            entry.description != null -> {
-                                                { Text(entry.description) }
+                            OutlinedTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                label = { Text(stringResource(R.string.config_catalog_search)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_ui_search),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                trailingIcon =
+                                    if (search.isNotEmpty()) {
+                                        {
+                                            TextButton(onClick = { search = "" }) {
+                                                Text(stringResource(R.string.clear_search))
                                             }
-                                            entry.name != null && entry.name != entry.id -> {
-                                                { Text(entry.id) }
-                                            }
-                                            else -> null
-                                        },
-                                    trailingContent = {
-                                        TextButton(
-                                            onClick = { onAdd(entry.id) },
-                                            enabled = !busy,
-                                        ) {
-                                            Text(stringResource(R.string.config_catalog_add))
                                         }
+                                    } else {
+                                        null
                                     },
-                                )
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            val needle = search.trim()
+                            val filtered =
+                                if (needle.isEmpty()) {
+                                    available
+                                } else {
+                                    available.filter { entry ->
+                                        entry.id.contains(needle, ignoreCase = true) ||
+                                            entry.name?.contains(needle, ignoreCase = true) == true ||
+                                            entry.description?.contains(needle, ignoreCase = true) == true
+                                    }
+                                }
+                            if (filtered.isEmpty()) {
+                                Text(stringResource(R.string.config_search_no_matches))
+                            } else {
+                                filtered.forEach { entry ->
+                                    ListItem(
+                                        headlineContent = { Text(entry.name ?: entry.id) },
+                                        supportingContent =
+                                            when {
+                                                entry.description != null -> {
+                                                    { Text(entry.description) }
+                                                }
+                                                entry.name != null && entry.name != entry.id -> {
+                                                    { Text(entry.id) }
+                                                }
+                                                else -> null
+                                            },
+                                        trailingContent = {
+                                            TextButton(
+                                                onClick = { onAdd(entry.id) },
+                                                enabled = !busy,
+                                            ) {
+                                                Text(stringResource(R.string.config_catalog_add))
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -1116,4 +1455,42 @@ private fun ProfileSetting.label(): Int =
         ProfileSetting.BYPASS_AGE_VERIFICATION -> R.string.config_bypass_age
         ProfileSetting.WEB3 -> R.string.config_web3
         ProfileSetting.CSAM -> R.string.config_csam
+    }
+
+@StringRes
+private fun ProfileSetting.descriptionRes(): Int =
+    when (this) {
+        ProfileSetting.THREAT_FEEDS -> R.string.desc_threat_feeds
+        ProfileSetting.AI_THREATS -> R.string.desc_ai_threats
+        ProfileSetting.CRYPTOJACKING -> R.string.desc_cryptojacking
+        ProfileSetting.DNS_REBINDING -> R.string.desc_dns_rebinding
+        ProfileSetting.NEWLY_REGISTERED -> R.string.desc_newly_registered
+        ProfileSetting.NEWLY_ACTIVE -> R.string.desc_newly_active
+        ProfileSetting.GENERATED_DOMAINS -> R.string.desc_generated_domains
+        ProfileSetting.DYNAMIC_DNS -> R.string.desc_dynamic_dns
+        ProfileSetting.FREE_HOSTING -> R.string.desc_free_hosting
+        ProfileSetting.TUNNELING -> R.string.desc_tunneling
+        ProfileSetting.DATA_DROP -> R.string.desc_data_drop
+        ProfileSetting.RESIDENTIAL_HOSTING -> R.string.desc_residential_hosting
+        ProfileSetting.UNTRUSTED_CERTIFICATES -> R.string.desc_untrusted_certificates
+        ProfileSetting.DNS_PAYLOAD -> R.string.desc_dns_payload
+        ProfileSetting.DECENTRALIZED_GATEWAYS -> R.string.desc_decentralized_gateways
+        ProfileSetting.HIGH_RISK_TLDS -> R.string.desc_high_risk_tlds
+        ProfileSetting.PARKING -> R.string.desc_parking
+        ProfileSetting.DISGUISED_TRACKERS -> R.string.desc_disguised_trackers
+        ProfileSetting.ROTATING_ADS -> R.string.desc_rotating_ads
+        ProfileSetting.AFFILIATE_LINKS -> R.string.desc_affiliate_links
+        ProfileSetting.SAFE_SEARCH -> R.string.desc_safe_search
+        ProfileSetting.YOUTUBE_RESTRICTED -> R.string.desc_youtube_restricted
+        ProfileSetting.BLOCK_BYPASS -> R.string.desc_block_bypass
+        ProfileSetting.LOGGING -> R.string.desc_logging
+        ProfileSetting.OMIT_LOG_IP -> R.string.desc_omit_log_ip
+        ProfileSetting.OMIT_LOG_DOMAIN -> R.string.desc_omit_log_domain
+        ProfileSetting.EDNS_SUBNET -> R.string.desc_edns_subnet
+        ProfileSetting.CACHE_BOOST -> R.string.desc_cache_boost
+        ProfileSetting.CNAME_FLATTENING -> R.string.desc_cname_flattening
+        ProfileSetting.BLOCK_PAGE -> R.string.desc_block_page
+        ProfileSetting.BYPASS_AGE_VERIFICATION -> R.string.desc_bypass_age
+        ProfileSetting.WEB3 -> R.string.desc_web3
+        ProfileSetting.CSAM -> R.string.desc_csam
     }

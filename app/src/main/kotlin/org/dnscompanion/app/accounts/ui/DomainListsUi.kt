@@ -2,6 +2,10 @@
 
 package org.dnscompanion.app.accounts.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -16,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -40,7 +48,10 @@ import org.dnscompanion.app.accounts.domain.DomainNormalizer
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.computeDomainListDiff
 import org.dnscompanion.app.ui.DashboardSectionCard
+import org.dnscompanion.app.ui.StatusPill
 import java.util.Locale
+
+internal enum class DomainFilterMode { ALL, ACTIVE, INACTIVE }
 
 internal fun LazyListScope.domainListSection(
     kind: DomainListKind,
@@ -53,6 +64,10 @@ internal fun LazyListScope.domainListSection(
     onOpenReplace: (DomainListKind) -> Unit,
     onToggleActive: ((DomainListKind, String, Boolean) -> Unit)?,
     onRemove: ((DomainListKind, String) -> Unit)?,
+    filterMode: DomainFilterMode = DomainFilterMode.ALL,
+    onFilterModeChange: (DomainFilterMode) -> Unit = {},
+    sortAlphabetically: Boolean = false,
+    onSortChange: (Boolean) -> Unit = {},
 ) {
     item {
         DashboardSectionCard(contentPadding = 12.dp) {
@@ -85,6 +100,31 @@ internal fun LazyListScope.domainListSection(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilterChip(
+                        selected = filterMode == DomainFilterMode.ALL,
+                        onClick = { onFilterModeChange(DomainFilterMode.ALL) },
+                        label = { Text(stringResource(R.string.config_filter_all)) },
+                    )
+                    FilterChip(
+                        selected = filterMode == DomainFilterMode.ACTIVE,
+                        onClick = { onFilterModeChange(DomainFilterMode.ACTIVE) },
+                        label = { Text(stringResource(R.string.config_filter_active)) },
+                    )
+                    FilterChip(
+                        selected = filterMode == DomainFilterMode.INACTIVE,
+                        onClick = { onFilterModeChange(DomainFilterMode.INACTIVE) },
+                        label = { Text(stringResource(R.string.config_filter_inactive)) },
+                    )
+                    FilterChip(
+                        selected = sortAlphabetically,
+                        onClick = { onSortChange(!sortAlphabetically) },
+                        label = { Text(stringResource(R.string.config_sort_az)) },
+                    )
+                }
             }
             if (editable) {
                 FlowRow(
@@ -103,9 +143,19 @@ internal fun LazyListScope.domainListSection(
     }
     val needle = searchQuery.trim().lowercase(Locale.ROOT)
     val filtered =
-        rules?.filter { rule ->
-            needle.isEmpty() || rule.id.lowercase(Locale.ROOT).contains(needle)
-        }
+        rules
+            ?.filter { rule ->
+                val matchesQuery = needle.isEmpty() || rule.id.lowercase(Locale.ROOT).contains(needle)
+                val matchesFilter =
+                    when (filterMode) {
+                        DomainFilterMode.ALL -> true
+                        DomainFilterMode.ACTIVE -> rule.active == true
+                        DomainFilterMode.INACTIVE -> rule.active == false
+                    }
+                matchesQuery && matchesFilter
+            }?.let { list ->
+                if (sortAlphabetically) list.sortedBy { it.id.lowercase(Locale.ROOT) } else list
+            }
     when {
         filtered == null ->
             item {
@@ -125,6 +175,10 @@ internal fun LazyListScope.domainListSection(
             }
         else ->
             items(filtered) { rule ->
+                val context = LocalContext.current
+                val haptics = LocalHapticFeedback.current
+                val rootHint = remember(rule.id) { DomainNormalizer.rootDomainHint(rule.id) }
+                var copied by remember(rule.id) { mutableStateOf(false) }
                 DashboardSectionCard(contentPadding = 12.dp) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -133,23 +187,35 @@ internal fun LazyListScope.domainListSection(
                     ) {
                         Column(
                             modifier = Modifier.weight(1f).padding(end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
                                 rule.id,
                                 style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                             )
-                            Text(
-                                stringResource(
-                                    when (rule.active) {
-                                        true -> R.string.config_enabled
-                                        false -> R.string.config_disabled
-                                        null -> R.string.configuration_unavailable
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        when (rule.active) {
+                                            true -> R.string.config_enabled
+                                            false -> R.string.config_disabled
+                                            null -> R.string.configuration_unavailable
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (rootHint != null) {
+                                    StatusPill(
+                                        text = stringResource(R.string.config_root_domain_badge, rootHint),
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                         if (editable && onToggleActive != null) {
                             Switch(
@@ -159,11 +225,21 @@ internal fun LazyListScope.domainListSection(
                             )
                         }
                     }
-                    if (editable && onRemove != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("domain", rule.id))
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                copied = true
+                            },
                         ) {
+                            Text(stringResource(if (copied) R.string.config_copied else R.string.config_copy))
+                        }
+                        if (editable && onRemove != null) {
                             TextButton(
                                 onClick = { onRemove(kind, rule.id) },
                                 enabled = !isBusy,
@@ -185,6 +261,7 @@ internal fun AddDomainDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     var input by remember(kind) { mutableStateOf("") }
     var invalid by remember(kind) { mutableStateOf(false) }
     val normalizedPreview =
@@ -224,6 +301,24 @@ internal fun AddDomainDialog(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                TextButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clip =
+                            clipboard
+                                ?.primaryClip
+                                ?.getItemAt(0)
+                                ?.coerceToText(context)
+                                ?.toString()
+                        if (!clip.isNullOrBlank()) {
+                            input = DomainNormalizer.extractHostFromUrlOrDomain(clip)
+                            invalid = false
+                        }
+                    },
+                    enabled = !busy,
+                ) {
+                    Text(stringResource(R.string.config_domain_paste))
+                }
                 if (normalizedPreview != null) {
                     Text(
                         stringResource(R.string.config_domain_normalized, normalizedPreview),

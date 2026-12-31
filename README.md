@@ -1,11 +1,22 @@
 # DNS Companion
+
+[![Android checks](https://github.com/ridhozahrann/dns-companion/actions/workflows/android.yml/badge.svg)](https://github.com/ridhozahrann/dns-companion/actions/workflows/android.yml)
+[![Latest release](https://img.shields.io/github/v/release/ridhozahrann/dns-companion)](https://github.com/ridhozahrann/dns-companion/releases/latest)
+[![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL%203.0--only-blue.svg)](LICENSE)
+
 An independent, privacy-first Android manager for NextDNS. It is not an official NextDNS application and is not affiliated with NextDNS.
 
 ## Status
-DNS Companion implements all F01–F15 feature families. [GitHub Actions](https://github.com/ridhozahrann/dns-companion/actions/runs/52925145270) passed 24 Android 15 emulator tests, including landscape navigation at 200% font scale and account/profile isolation across Config, Analytics, and Logs. Signed builds are distributed through [GitHub Releases](https://github.com/ridhozahrann/dns-companion/releases). Live NextDNS and manual device checks remain pending. English is the default. See the [roadmap](docs/ROADMAP.md) and [distribution notes](docs/DISTRIBUTION.md).
+DNS Companion implements all F01–F15 feature families with a Material 3 Expressive interface, AMOLED pure-black mode, global settings search, device filters, Android App Shortcuts & Quick Settings tile (`Blocked DNS`), recently-blocked quick Allow, smart block-reason hints, and full-screen management tools. Signed builds are distributed through [GitHub Releases](https://github.com/ridhozahrann/dns-companion/releases) with R8 shrinking enabled for upcoming releases. Live NextDNS and manual device checks remain pending. English is the default. See the [roadmap](docs/ROADMAP.md) and [distribution notes](docs/DISTRIBUTION.md).
 
-## Product
-Manage multiple accounts and profiles, their filtering settings, domain lists, rewrites, access, analytics and logs. Optionally apply community or custom presets, compare configurations, back up and restore supported settings, and obtain Android Private DNS setup instructions. No VPN, DNS interception, proprietary backend, advertising, tracking or telemetry.
+## Highlights
+- **Multi-account & quick switching:** Android Keystore AES-GCM encrypted API keys, owner/editor/viewer lifecycle controls, and quick profile switcher sheet.
+- **Home overview:** Animated 24-hour donut chart, profile health chips, `Recently blocked` quick Allow card, top blocking reasons, and responsive 2-column layout on wide screens (≥ 600dp).
+- **Config & rules:** Global `Search settings`, grouped category hub/detail transitions, Privacy & Parental catalog search, Allowlist/Denylist `All/Enabled/Disabled` + `A–Z` filters, smart URL clipboard paste, root-domain hints, and DNS rewrites.
+- **Analytics & Logs:** Time-range chips, device filter dropdown, bounded in-memory live SSE stream, CSV export, `Copy domain`, `Filter by domain`, block-reason explanations jumping directly to `Config`, and inline Allow/Deny confirmation.
+- **Safety tools:** Local encrypted snapshots, redacted JSON backup/restore (SHA-256), color-coded diff badges in `Compare` / `Presets`, and account-scoped bulk editing.
+- **Android polish:** System/Light/Dark + pure-black AMOLED + Dynamic Color (`Appearance`), App Shortcuts (`Recently blocked`, `Live logs`), Quick Settings tile (`Blocked DNS`), and global `SnackbarHost` feedback.
+- **Privacy first:** No VPN, DNS interception, proprietary backend, advertising, tracking, or telemetry.
 
 ## Start here
 1. [Product requirements](docs/PRD.md)

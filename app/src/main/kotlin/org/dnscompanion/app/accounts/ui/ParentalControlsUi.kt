@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
@@ -163,6 +166,7 @@ internal fun ParentalCatalogPickerDialog(
             ParentalCatalogKind.SERVICES -> R.string.config_parental_add_service
             ParentalCatalogKind.CATEGORIES -> R.string.config_parental_add_category
         }
+    var search by remember(kind) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -189,28 +193,68 @@ internal fun ParentalCatalogPickerDialog(
                         if (available.isEmpty()) {
                             Text(stringResource(R.string.config_catalog_all_added))
                         } else {
-                            available.forEach { entry ->
-                                ListItem(
-                                    headlineContent = { Text(entry.name ?: entry.id) },
-                                    supportingContent =
-                                        when {
-                                            entry.description != null -> {
-                                                { Text(entry.description) }
+                            OutlinedTextField(
+                                value = search,
+                                onValueChange = { search = it },
+                                label = { Text(stringResource(R.string.config_catalog_search)) },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_ui_search),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                                trailingIcon =
+                                    if (search.isNotEmpty()) {
+                                        {
+                                            TextButton(onClick = { search = "" }) {
+                                                Text(stringResource(R.string.clear_search))
                                             }
-                                            entry.name != null && entry.name != entry.id -> {
-                                                { Text(entry.id) }
-                                            }
-                                            else -> null
-                                        },
-                                    trailingContent = {
-                                        TextButton(
-                                            onClick = { onAdd(entry.id) },
-                                            enabled = !busy,
-                                        ) {
-                                            Text(stringResource(R.string.config_catalog_add))
                                         }
+                                    } else {
+                                        null
                                     },
-                                )
+                                singleLine = true,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            val needle = search.trim()
+                            val filtered =
+                                if (needle.isEmpty()) {
+                                    available
+                                } else {
+                                    available.filter { entry ->
+                                        entry.id.contains(needle, ignoreCase = true) ||
+                                            entry.name?.contains(needle, ignoreCase = true) == true ||
+                                            entry.description?.contains(needle, ignoreCase = true) == true
+                                    }
+                                }
+                            if (filtered.isEmpty()) {
+                                Text(stringResource(R.string.config_search_no_matches))
+                            } else {
+                                filtered.forEach { entry ->
+                                    ListItem(
+                                        headlineContent = { Text(entry.name ?: entry.id) },
+                                        supportingContent =
+                                            when {
+                                                entry.description != null -> {
+                                                    { Text(entry.description) }
+                                                }
+                                                entry.name != null && entry.name != entry.id -> {
+                                                    { Text(entry.id) }
+                                                }
+                                                else -> null
+                                            },
+                                        trailingContent = {
+                                            TextButton(
+                                                onClick = { onAdd(entry.id) },
+                                                enabled = !busy,
+                                            ) {
+                                                Text(stringResource(R.string.config_catalog_add))
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
                     }

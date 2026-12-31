@@ -5,6 +5,30 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+### Added
+- `Recently blocked` card on `Home` with inline `Allow` confirmation, haptic feedback, and `View all` jump to blocked logs.
+- `Top blocking reasons` card (24h) and factual profile health chips (`Security`, `Blocklists`, `Logging`) on `Home`.
+- Android App Shortcuts (`Recently blocked`, `Live logs`) and Quick Settings tile (`Blocked DNS`) opening the target screen directly without background VPN services.
+- Global `Search settings` box in `Config` to filter and toggle settings across all available groups.
+- Device filter dropdown (`All devices` + active devices) on `Analytics` and `Logs`, plus `Copy domain` and `Filter logs by this domain` actions in the log detail sheet.
+- Quick profile switcher `ModalBottomSheet` when tapping the active profile header with multiple profiles available.
+- `Appearance` bottom sheet in `More` with System/Light/Dark mode, `Pure black (AMOLED)` toggle, and Android 12+ dynamic color toggle (`AppearancePreferences`).
+- Smart URL clipboard paste (`extractHostFromUrlOrDomain`), root domain hint pills, and copy actions on Allowlist/Denylist and DNS Rewrites.
+- `DnsShieldArtwork` vector radar illustration for welcome and empty states, plus animated `QueryDonutChart` sweep and Hub ↔ Detail transitions.
+- Global `SnackbarHost` feedback and responsive 2-column `Home` layout on screens ≥ 600dp wide.
+- Unit tests (`DomainListsTest`, `AppearanceSettingsTest`) and Compose instrumentation tests for global search, log actions, recently blocked, and AMOLED theme.
+- Allowlist/Denylist `All / Enabled / Disabled` filter chips and `A–Z` sort toggle.
+- Live search in Privacy and Parental catalog pickers, plus grouped cards for active Privacy items.
+- Smart block-reason explanations in the Logs detail sheet with direct jump buttons to the relevant Config category.
+- Color-coded tonal diff badges (`Changed`, `Same`, `+N`, `−N`, `Planned`, `Skipped`) in `Compare` and `Presets`.
+- `ScreenshotGalleryTest` and CI artifact upload (`dns-companion-screenshots`) for automated visual review.
+- Updated `README.md` badges/highlights and `fastlane/metadata/android/en-US/full_description.txt`.
+
+### Changed
+- Full-screen tool surfaces (`FullScreenToolSurface`) and polished cards for `Snapshots`, `Compare`, `Presets`, `Bulk edit`, and `Sharing`, plus 3-step `Add account` onboarding and per-setting descriptions in `Config`.
+- Enabled R8 minification and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`) with `app/proguard-rules.pro` for release builds.
+- Replaced the adaptive launcher icon (`ic_launcher_background`, `ic_launcher_foreground`, `ic_launcher_monochrome`) with the original Soft-Gloss Chibi Shield mascot and updated in-app `DnsShieldArtwork` with `HAPPY`, `CALM`, and `CURIOUS` moods.
+
 ## [0.3.1] - 2026-12-31
 
 ### Added

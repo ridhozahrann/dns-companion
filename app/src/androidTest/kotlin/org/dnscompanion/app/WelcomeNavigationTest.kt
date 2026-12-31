@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
@@ -66,10 +67,12 @@ import org.dnscompanion.app.accounts.ui.RecreationScheduleDialog
 import org.dnscompanion.app.accounts.ui.RemoveAccountDialog
 import org.dnscompanion.app.accounts.ui.ReplaceDomainListDialog
 import org.dnscompanion.app.accounts.ui.RewriteDialog
+import org.dnscompanion.app.accounts.ui.SettingUpdateOutcome
 import org.dnscompanion.app.accounts.ui.SharingDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
 import org.dnscompanion.app.ui.LogsTab
 import org.dnscompanion.app.ui.QuickOverviewCard
+import org.dnscompanion.app.ui.RecentlyBlockedCard
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -689,5 +692,146 @@ class WelcomeNavigationTest {
         }
         compose.onNodeWithText(errorText).assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.retry)).assertIsDisplayed()
+    }
+
+    @Test
+    fun configGlobalSearchFiltersAndTogglesSetting() {
+        val scope = ProfileScope(AccountId("synthetic-search"), ProfileId("search-1"))
+        val configuration =
+            ProfileConfiguration(
+                scope = scope,
+                name = "Search Fixture",
+                availableGroups = setOf(ProfileGroup.SECURITY),
+                settings = mapOf(ProfileSetting.CRYPTOJACKING to false, ProfileSetting.THREAT_FEEDS to true),
+            )
+        val toggled = mutableListOf<Pair<ProfileSetting, Boolean>>()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    ProfileDetailsScreen(
+                        profile = ProfileRef(scope, "Search Fixture", ProfileRole.OWNER),
+                        accountLabel = "Synthetic account",
+                        state = ProfileDetailsState.Ready(ProfileDetails(configuration, Instant.EPOCH)),
+                        onRefresh = {},
+                        onToggleSecurity = { setting, enabled -> toggled += setting to enabled },
+                    )
+                }
+            }
+        }
+        val searchLabel = compose.activity.getString(R.string.config_search_settings)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(searchLabel))
+        compose.onNodeWithText(searchLabel).performTextInput("cryptojacking")
+        val settingLabel = compose.activity.getString(R.string.config_cryptojacking)
+        compose.onNodeWithText(settingLabel).assertIsDisplayed()
+        compose.onNode(isToggleable()).performClick()
+        compose.runOnIdle { assertEquals(listOf(ProfileSetting.CRYPTOJACKING to true), toggled) }
+    }
+
+    @Test
+    fun logsDetailSheetShowsCopyAndFilterDomainActions() {
+        val profile =
+            ProfileRef(
+                ProfileScope(AccountId("fixture-account"), ProfileId("fixture-actions")),
+                "Actions fixture",
+                ProfileRole.VIEWER,
+            )
+        val entry =
+            LogEntry(
+                timestamp = "2026-12-31T09:15:00Z",
+                domain = "actions.example",
+                root = "example",
+                status = "blocked",
+                protocol = "DNS-over-HTTPS",
+                encrypted = true,
+                clientIp = "192.0.2.9",
+                deviceName = "Pixel Test",
+                deviceId = "dev-2",
+            )
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    LogsTab(
+                        profile = profile,
+                        accountLabel = "Fixture account",
+                        onSelectProfile = {},
+                        onWriteInProgress = {},
+                        read = { LogPage(listOf(entry), null, null) },
+                        stream = { flow {} },
+                        downloadCsv = { "" },
+                        clear = {},
+                    )
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("actions.example").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("actions.example").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.logs_copy_domain)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.logs_filter_by_domain)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun homeRecentlyBlockedShowsDomainAndInlineAllowConfirmation() {
+        val profile =
+            ProfileRef(
+                ProfileScope(AccountId("fixture-account"), ProfileId("fixture-recent")),
+                "Recent fixture",
+                ProfileRole.OWNER,
+            )
+        val entry =
+            LogEntry(
+                timestamp = "2026-12-31T10:00:00Z",
+                domain = "blocked-home.example",
+                root = "example",
+                status = "blocked",
+                protocol = "DNS-over-TLS",
+                encrypted = true,
+                clientIp = null,
+                deviceName = "Phone",
+                deviceId = "dev-home",
+            )
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    RecentlyBlockedCard(
+                        profile = profile,
+                        readRecentBlocked = { _, _ -> LogPage(listOf(entry), null, null) },
+                        onAllowDomain = {
+                            _,
+                            _,
+                            ->
+                            SettingUpdateOutcome.Updated(
+                                ProfileDetails(ProfileConfiguration(profile.scope, "Recent fixture"), Instant.EPOCH),
+                                true,
+                            )
+                        },
+                        onViewAllBlocked = {},
+                    )
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("blocked-home.example").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("blocked-home.example").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.home_recently_blocked_allow)).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.logs_quick_rule_confirm_allow)).assertIsDisplayed()
+    }
+
+    @Test
+    fun appearanceThemeSupportsAmoledBlackWithoutCrashing() {
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme(darkTheme = true, dynamicColor = false, amoledBlack = true) {
+                    QuickOverviewCard(
+                        profile = ProfileRef(ProfileScope(AccountId("amoled"), ProfileId("p1")), "AMOLED Fixture", ProfileRole.VIEWER),
+                        readAnalytics = { _, _ -> throw AccountFailure(AccountError.NETWORK) },
+                        onViewAnalytics = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText(compose.activity.getString(R.string.home_overview_title)).assertIsDisplayed()
     }
 }

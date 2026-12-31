@@ -1,11 +1,13 @@
 DNS Companion is an independent, open-source, privacy-first Android manager for NextDNS. It is not affiliated with NextDNS.
 
 Key features:
-- Multi-account support with Android Keystore AES-GCM encrypted API keys and isolated profile switching.
+- Multi-account support with Android Keystore AES-GCM encrypted API keys, isolated profile switching, and a quick profile switcher sheet.
 - Full profile lifecycle management (create, rename, delete, leave) respecting owner, editor, and viewer roles.
-- Complete supported configuration: Security, Privacy & dynamic catalogs, Parental controls & recreation schedules, Allowlist/Denylist with Punycode & diff preview, DNS rewrites with conflict detection, and Settings (logging, drop options, retention, storage region, performance, block page, BAV, Web3, CSAM).
-- Local Keystore-encrypted snapshots, redacted JSON backup/restore with SHA-256 verification, read-only profile comparison, versioned preset import/export, and account-scoped bulk editing.
-- Query analytics, paginated logs, bounded in-memory live SSE stream, unauthenticated CSV export, irreversible clear confirmation, owner-only sharing, and Android Private DNS setup guidance.
+- Complete supported configuration with global settings search, Privacy & Parental catalog search, Allowlist/Denylist filters (All/Enabled/Disabled, A-Z) & smart URL paste, DNS rewrites with conflict detection, and Settings (logging, retention, storage region, performance, block page, BAV, Web3, CSAM).
+- Home dashboard with animated 24-hour donut chart, profile health chips, Recently blocked quick Allow card, top blocking reasons, and responsive 2-column layout on wide screens.
+- Android App Shortcuts (Recently blocked, Live logs), Quick Settings tile (Blocked DNS), and Appearance settings (System/Light/Dark, pure-black AMOLED, Dynamic Color).
+- Local Keystore-encrypted snapshots, redacted JSON backup/restore with SHA-256 verification, color-coded profile comparison diffs, versioned preset import/export, and account-scoped bulk editing.
+- Query analytics with device filtering, paginated logs with block-reason hints linking directly to Config, bounded in-memory live SSE stream, unauthenticated CSV export, irreversible clear confirmation, owner-only sharing, and Android Private DNS setup guidance.
 
 Privacy & security:
 - GPL-3.0-only free and open-source software.

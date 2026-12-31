@@ -2,10 +2,13 @@
 
 package org.dnscompanion.app.ui
 
+import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,11 +17,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,8 +36,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -68,6 +79,7 @@ internal enum class MoreTool(
     BULK(R.string.bulk_open, R.string.more_desc_bulk, R.drawable.ic_ui_bulk),
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MorePage(
     state: AccountsUiState,
@@ -78,12 +90,15 @@ internal fun MorePage(
     initialTool: MoreTool? = null,
     onInitialToolConsumed: () -> Unit = {},
     onLocalDataCleared: () -> Unit = {},
+    appearance: AppearanceSettings = AppearanceSettings(),
+    onAppearanceChange: (AppearanceSettings) -> Unit = {},
 ) {
     val profile = state.selectedProfile
     val account = state.workspace?.activeAccount
     val profiles = state.activeProfiles?.profiles.orEmpty()
     var selectedTool by remember { mutableStateOf<MoreTool?>(null) }
     var confirmClearAll by remember { mutableStateOf(false) }
+    var showAppearance by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialTool, profile) {
         if (initialTool != null && profile != null) {
@@ -177,6 +192,18 @@ internal fun MorePage(
         GroupLabel(R.string.more_app_group)
         DashboardSectionCard(contentPadding = 0.dp) {
             CategoryRowItem(
+                iconRes = R.drawable.ic_ui_settings,
+                title = stringResource(R.string.appearance_title),
+                subtitle = stringResource(R.string.more_desc_appearance),
+                iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                onClick = { showAppearance = true },
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
+            CategoryRowItem(
                 iconRes = R.drawable.ic_ui_info,
                 title = stringResource(R.string.about_action),
                 subtitle = stringResource(R.string.more_desc_about),
@@ -207,6 +234,19 @@ internal fun MorePage(
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
+        }
+    }
+    if (showAppearance) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAppearance = false },
+            sheetState = sheetState,
+        ) {
+            AppearanceSheetContent(
+                appearance = appearance,
+                onAppearanceChange = onAppearanceChange,
+                onClose = { showAppearance = false },
+            )
         }
     }
     if (confirmClearAll) {
@@ -254,6 +294,96 @@ internal fun MorePage(
 }
 
 @Composable
+private fun AppearanceSheetContent(
+    appearance: AppearanceSettings,
+    onAppearanceChange: (AppearanceSettings) -> Unit,
+    onClose: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(R.string.appearance_title),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            stringResource(R.string.appearance_theme_mode),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf(
+                ThemeMode.SYSTEM to R.string.appearance_system,
+                ThemeMode.LIGHT to R.string.appearance_light,
+                ThemeMode.DARK to R.string.appearance_dark,
+            ).forEach { (mode, labelRes) ->
+                FilterChip(
+                    selected = appearance.themeMode == mode,
+                    onClick = { onAppearanceChange(appearance.copy(themeMode = mode)) },
+                    label = { Text(stringResource(labelRes)) },
+                )
+            }
+        }
+        DashboardSectionCard(contentPadding = 12.dp) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(stringResource(R.string.appearance_amoled), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        stringResource(R.string.appearance_amoled_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = appearance.amoledBlack,
+                    onCheckedChange = { onAppearanceChange(appearance.copy(amoledBlack = it)) },
+                )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(stringResource(R.string.appearance_dynamic_color), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(R.string.appearance_dynamic_color_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = appearance.dynamicColor,
+                        onCheckedChange = { onAppearanceChange(appearance.copy(dynamicColor = it)) },
+                    )
+                }
+            }
+        }
+        FilledTonalButton(
+            onClick = onClose,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
+        ) {
+            Text(stringResource(R.string.close_profile_action))
+        }
+    }
+}
+
+@Composable
 private fun ConfigurationTool(
     accounts: AccountsViewModel,
     profile: ProfileRef,
@@ -288,25 +418,24 @@ private fun ConfigurationToolProgress(
     onRetry: () -> Unit,
     onClose: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        shape = RoundedCornerShape(24.dp),
-        title = { Text(stringResource(tool.label)) },
-        text = {
+    FullScreenToolSurface(titleRes = tool.label, onDismiss = onClose) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             if (error == null) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                DashboardSectionCard {
                     Text(stringResource(R.string.loading_profile_details))
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             } else {
-                AccountErrorText(error)
+                DashboardSectionCard {
+                    AccountErrorText(error)
+                    TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                }
             }
-        },
-        confirmButton = {
-            if (error != null) TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-        },
-        dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.close_profile_action)) } },
-    )
+        }
+    }
 }
 
 @Composable
@@ -369,6 +498,7 @@ private fun SnapshotsTool(
         },
         onDismiss = { if (!busy) onClose() },
         operationError = error,
+        fullScreen = true,
     )
 }
 
@@ -413,6 +543,7 @@ private fun PresetTool(
         },
         onDismiss = { if (!busy) onClose() },
         operationError = error,
+        fullScreen = true,
     )
 }
 
@@ -445,6 +576,7 @@ private fun CompareTool(
                 }
         },
         onDismiss = onClose,
+        fullScreen = true,
     )
 }
 
@@ -486,6 +618,7 @@ private fun SharingTool(
         onUpdateRole = { email, role -> run { accounts.updateMemberRole(profile.scope, email, role) } },
         onRevoke = { email -> run { accounts.revokeMember(profile.scope, email) } },
         onDismiss = { if (!busy) onClose() },
+        fullScreen = true,
     )
 }
 
@@ -531,5 +664,6 @@ private fun BulkTool(
         onExecute = { targets, manifest -> run { summary = accounts.executeBulkPreset(accountId, targets, manifest) } },
         onDismiss = { if (!busy) onClose() },
         operationError = error,
+        fullScreen = true,
     )
 }

@@ -1,17 +1,72 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Soft drop shadow -->
+    <group android:translateY="3.5">
+        <path
+            android:fillColor="#260A1D3D"
+            android:pathData="M54,25C64,25 73,28 79,32C81,33.5 82,36 82,39C82,61 70,75 56.5,82.5C55,83.3 53,83.3 51.5,82.5C38,75 26,61 26,39C26,36 27,33.5 29,32C35,28 44,25 54,25Z" />
+    </group>
+    <!-- Soft-gloss chibi shield body -->
+    <path android:pathData="M54,25C64,25 73,28 79,32C81,33.5 82,36 82,39C82,61 70,75 56.5,82.5C55,83.3 53,83.3 51.5,82.5C38,75 26,61 26,39C26,36 27,33.5 29,32C35,28 44,25 54,25Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="54"
+                android:endY="83"
+                android:startX="54"
+                android:startY="25"
+                android:type="linear">
+                <item
+                    android:color="#FFFFFFFF"
+                    android:offset="0" />
+                <item
+                    android:color="#FFE2ECFF"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Subtle inner top gloss arc -->
     <path
-        android:pathData="M54,34L36,68M54,34L72,68M36,68H72"
-        android:strokeColor="#D8E5FF"
-        android:strokeWidth="3.5"
+        android:pathData="M34,37.5C40,33.2 47,30.8 54,30.8C60,30.8 66,32.5 71,35.6"
+        android:strokeColor="#88FFFFFF"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:strokeWidth="3.2" />
+    <!-- Cute coral blush cheeks -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M48,28h12v12h-12zM30,62h12v12H30zM66,62h12v12h-12z" />
+        android:fillColor="#A6FF9BAE"
+        android:pathData="M36.5,55.3A3.8,2.2 0,1 0,36.5 59.7A3.8,2.2 0,1 0,36.5 55.3Z" />
+    <path
+        android:fillColor="#A6FF9BAE"
+        android:pathData="M71.5,55.3A3.8,2.2 0,1 0,71.5 59.7A3.8,2.2 0,1 0,71.5 55.3Z" />
+    <!-- Left eye + sparkle -->
+    <path
+        android:fillColor="#FF1A2742"
+        android:pathData="M43.5,46.7A4.3,4.3 0,1 0,43.5 55.3A4.3,4.3 0,1 0,43.5 46.7Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M42.0,47.9A1.5,1.5 0,1 0,42.0 50.9A1.5,1.5 0,1 0,42.0 47.9Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M45.0,51.6A0.7,0.7 0,1 0,45.0 53.0A0.7,0.7 0,1 0,45.0 51.6Z" />
+    <!-- Right eye + sparkle -->
+    <path
+        android:fillColor="#FF1A2742"
+        android:pathData="M64.5,46.7A4.3,4.3 0,1 0,64.5 55.3A4.3,4.3 0,1 0,64.5 46.7Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M63.0,47.9A1.5,1.5 0,1 0,63.0 50.9A1.5,1.5 0,1 0,63.0 47.9Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M66.0,51.6A0.7,0.7 0,1 0,66.0 53.0A0.7,0.7 0,1 0,66.0 51.6Z" />
+    <!-- Cute u smile -->
+    <path
+        android:pathData="M49.5,57.5C51.2,61.6 56.8,61.6 58.5,57.5"
+        android:strokeColor="#FF1A2742"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
 </vector>

@@ -2,9 +2,17 @@
 
 package org.dnscompanion.app.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +50,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,8 +61,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -101,16 +112,21 @@ private enum class AnalyticsRange(
     MONTH(720, R.string.analytics_last_month),
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AnalyticsTab(
     profile: ProfileRef,
     accountLabel: String,
     onSelectProfile: () -> Unit,
     read: suspend (AnalyticsQuery) -> AnalyticsPage,
+    readDevices: (suspend () -> List<AnalyticsEntry>)? = null,
+    onQuickSwitchProfile: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(AnalyticsRange.DAY) }
     var dimension by remember { mutableStateOf(AnalyticsDimension.STATUS) }
+    var devices by remember(profile.scope) { mutableStateOf<List<AnalyticsEntry>>(emptyList()) }
+    var selectedDeviceId by remember(profile.scope) { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf<AnalyticsQuery?>(null) }
     var page by remember { mutableStateOf<AnalyticsPage?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -133,142 +149,185 @@ internal fun AnalyticsTab(
         }
     }
 
-    fun refresh() {
+    fun refresh(deviceOverride: String? = selectedDeviceId) {
         val now = Instant.now()
-        load(AnalyticsQuery(dimension, now.minus(range.hours, ChronoUnit.HOURS).toString(), now.toString()))
+        load(
+            AnalyticsQuery(
+                dimension = dimension,
+                from = now.minus(range.hours, ChronoUnit.HOURS).toString(),
+                to = now.toString(),
+                device = deviceOverride,
+            ),
+        )
     }
 
+    LaunchedEffect(profile.scope) {
+        if (readDevices != null) {
+            devices =
+                try {
+                    readDevices().filter { it.id.isNotBlank() }
+                } catch (_: AccountFailure) {
+                    emptyList()
+                }
+        }
+    }
     LaunchedEffect(Unit) { refresh() }
     val locale = LocalConfiguration.current.locales[0]
     val formatter = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val percentFormatter = remember(locale) { NumberFormat.getPercentInstance(locale).apply { maximumFractionDigits = 1 } }
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    PullToRefreshBox(
+        isRefreshing = loading,
+        onRefresh = { refresh() },
+        modifier = Modifier.fillMaxSize(),
     ) {
-        item { PageHeading(R.string.analytics_open) }
-        item { ActiveProfileCard(profile, accountLabel, onSelectProfile) }
-        item {
-            DashboardSectionCard(contentPadding = 12.dp) {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    AnalyticsRange.entries.forEach { option ->
-                        FilterChip(
-                            selected = range == option,
-                            enabled = !loading,
-                            onClick = {
-                                if (range != option) {
-                                    range = option
-                                    refresh()
-                                }
-                            },
-                            label = { Text(stringResource(option.label)) },
-                        )
-                    }
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    DashboardMenu(dimension, AnalyticsDimension.entries, AnalyticsDimension::label, !loading) {
-                        if (dimension != it) {
-                            dimension = it
-                            refresh()
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { PageHeading(R.string.analytics_open) }
+            item {
+                CompactProfileBar(
+                    profile = profile,
+                    accountLabel = accountLabel,
+                    onSelectProfile = onSelectProfile,
+                    onQuickSwitch = onQuickSwitchProfile,
+                )
+            }
+            item {
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AnalyticsRange.entries.forEach { option ->
+                            FilterChip(
+                                selected = range == option,
+                                enabled = !loading,
+                                onClick = {
+                                    if (range != option) {
+                                        range = option
+                                        refresh()
+                                    }
+                                },
+                                label = { Text(stringResource(option.label)) },
+                            )
                         }
                     }
-                    TextButton(onClick = { refresh() }, enabled = !loading) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ui_refresh),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.analytics_refresh))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        DashboardMenu(dimension, AnalyticsDimension.entries, AnalyticsDimension::label, !loading) {
+                            if (dimension != it) {
+                                dimension = it
+                                refresh()
+                            }
+                        }
+                        if (devices.isNotEmpty()) {
+                            DeviceFilterMenu(
+                                devices = devices,
+                                selectedDeviceId = selectedDeviceId,
+                                enabled = !loading,
+                                onSelect = { deviceId ->
+                                    if (selectedDeviceId != deviceId) {
+                                        selectedDeviceId = deviceId
+                                        refresh(deviceOverride = deviceId)
+                                    }
+                                },
+                            )
+                        }
+                        TextButton(onClick = { refresh() }, enabled = !loading) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_refresh),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.analytics_refresh))
+                        }
                     }
                 }
             }
-        }
-        if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        val currentError = error
-        if (currentError != null) {
-            item {
-                DashboardSectionCard {
-                    AccountErrorText(currentError)
-                    TextButton(onClick = { query?.let(::load) }) { Text(stringResource(R.string.retry)) }
-                }
-            }
-        }
-        val result = page
-        if (result != null) {
-            if (result.entries.isEmpty()) {
+            if (loading && page == null) item { LoadingSkeletonCard(rows = 3) }
+            val currentError = error
+            if (currentError != null) {
                 item {
                     DashboardSectionCard {
-                        Text(
-                            stringResource(R.string.analytics_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        AccountErrorText(currentError)
+                        TextButton(onClick = { query?.let(::load) }) { Text(stringResource(R.string.retry)) }
                     }
                 }
-            } else {
-                val maxQueries =
-                    result.entries
-                        .mapNotNull { it.queries }
-                        .maxOrNull()
-                        ?.coerceAtLeast(1L) ?: 1L
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (result.dimension == AnalyticsDimension.STATUS) {
-                            AnalyticsStatusSummaryCard(result.entries, formatter, percentFormatter)
-                        }
-                        DashboardSectionCard {
-                            result.entries.forEachIndexed { index, entry ->
-                                val count =
-                                    if (entry.queries != null) {
-                                        formatter.format(entry.queries)
-                                    } else {
-                                        stringResource(R.string.analytics_no_data)
+            }
+            val result = page
+            if (result != null) {
+                if (result.entries.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            iconRes = R.drawable.ic_nav_analytics,
+                            titleRes = R.string.analytics_empty,
+                            subtitleRes = R.string.empty_analytics_hint,
+                            showArtwork = true,
+                            mascotMood = MascotMood.CURIOUS,
+                        )
+                    }
+                } else {
+                    val maxQueries =
+                        result.entries
+                            .mapNotNull { it.queries }
+                            .maxOrNull()
+                            ?.coerceAtLeast(1L) ?: 1L
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (result.dimension == AnalyticsDimension.STATUS) {
+                                AnalyticsStatusSummaryCard(result.entries, formatter, percentFormatter)
+                            }
+                            DashboardSectionCard {
+                                result.entries.forEachIndexed { index, entry ->
+                                    val count =
+                                        if (entry.queries != null) {
+                                            formatter.format(entry.queries)
+                                        } else {
+                                            stringResource(R.string.analytics_no_data)
+                                        }
+                                    val fraction =
+                                        if (entry.queries != null) {
+                                            (entry.queries.toFloat() / maxQueries.toFloat()).coerceIn(0f, 1f)
+                                        } else {
+                                            0f
+                                        }
+                                    val barColor =
+                                        when {
+                                            result.dimension == AnalyticsDimension.STATUS &&
+                                                entry.id.equals("blocked", ignoreCase = true) -> MaterialTheme.colorScheme.error
+                                            result.dimension == AnalyticsDimension.STATUS &&
+                                                entry.id.equals("allowed", ignoreCase = true) -> MaterialTheme.colorScheme.primary
+                                            else -> MaterialTheme.colorScheme.tertiary
+                                        }
+                                    ProportionBarRow(
+                                        label = entry.label ?: entry.id,
+                                        countText = count,
+                                        fraction = fraction,
+                                        barColor = barColor,
+                                    )
+                                    if (index < result.entries.lastIndex) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                     }
-                                val fraction =
-                                    if (entry.queries != null) {
-                                        (entry.queries.toFloat() / maxQueries.toFloat()).coerceIn(0f, 1f)
-                                    } else {
-                                        0f
-                                    }
-                                val barColor =
-                                    when {
-                                        result.dimension == AnalyticsDimension.STATUS &&
-                                            entry.id.equals("blocked", ignoreCase = true) -> MaterialTheme.colorScheme.error
-                                        result.dimension == AnalyticsDimension.STATUS &&
-                                            entry.id.equals("allowed", ignoreCase = true) -> MaterialTheme.colorScheme.primary
-                                        else -> MaterialTheme.colorScheme.tertiary
-                                    }
-                                ProportionBarRow(
-                                    label = entry.label ?: entry.id,
-                                    countText = count,
-                                    fraction = fraction,
-                                    barColor = barColor,
-                                )
-                                if (index < result.entries.lastIndex) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 }
                             }
                         }
                     }
                 }
-            }
-            val nextCursor = result.nextCursor?.takeUnless { it == query?.cursor }
-            if (nextCursor != null) {
-                item {
-                    FilledTonalButton(
-                        onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(R.string.dashboard_next_page))
+                val nextCursor = result.nextCursor?.takeUnless { it == query?.cursor }
+                if (nextCursor != null) {
+                    item {
+                        FilledTonalButton(
+                            onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.dashboard_next_page))
+                        }
                     }
                 }
             }
@@ -286,6 +345,7 @@ private fun AnalyticsStatusSummaryCard(
     if (counts.isEmpty()) return
     val total = counts.sum()
     val blocked = entries.firstOrNull { it.id.equals("blocked", ignoreCase = true) }?.queries
+    val allowed = entries.firstOrNull { it.id.equals("allowed", ignoreCase = true) }?.queries
     val noData = stringResource(R.string.analytics_no_data)
     val blockRate =
         if (total > 0L && blocked != null) {
@@ -294,29 +354,51 @@ private fun AnalyticsStatusSummaryCard(
             noData
         }
     DashboardSectionCard(contentPadding = 12.dp) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MetricTile(
-                label = stringResource(R.string.home_metric_total),
-                value = formatter.format(total),
-                modifier = Modifier.weight(1f),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QueryDonutChart(
+                blocked = blocked,
+                allowed = allowed,
+                total = total,
+                size = 86.dp,
+                strokeWidth = 10.dp,
             )
-            MetricTile(
-                label = stringResource(R.string.analytics_summary_blocked),
-                value = if (blocked != null) formatter.format(blocked) else noData,
+            Column(
                 modifier = Modifier.weight(1f),
-                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                labelColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
-            )
-            MetricTile(
-                label = stringResource(R.string.analytics_summary_block_rate),
-                value = blockRate,
-                modifier = Modifier.weight(1f),
-                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                labelColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-            )
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MetricTile(
+                    label = stringResource(R.string.home_metric_total),
+                    value = formatter.format(total),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    MetricTile(
+                        label = stringResource(R.string.analytics_summary_blocked),
+                        value = if (blocked != null) formatter.format(blocked) else noData,
+                        modifier = Modifier.weight(1f),
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        labelColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                    )
+                    MetricTile(
+                        label = stringResource(R.string.analytics_summary_block_rate),
+                        value = blockRate,
+                        modifier = Modifier.weight(1f),
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        labelColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                    )
+                }
+            }
         }
+        DonutLegendRow(blocked = blocked, allowed = allowed, total = total)
     }
 }
 
@@ -345,11 +427,23 @@ internal fun LogsTab(
     downloadCsv: suspend () -> String,
     clear: suspend () -> Unit,
     onAddDomainRule: (suspend (DomainListKind, String) -> SettingUpdateOutcome)? = null,
+    initialBlockedFilter: Boolean = false,
+    onInitialFilterConsumed: () -> Unit = {},
+    readDevices: (suspend () -> List<AnalyticsEntry>)? = null,
+    initialAutoLive: Boolean = false,
+    onInitialAutoLiveConsumed: () -> Unit = {},
+    onQuickSwitchProfile: (() -> Unit)? = null,
+    onOpenConfigCategory: ((Int) -> Unit)? = null,
+    onShowMessage: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val exportedMessage = stringResource(R.string.logs_exported)
+    val clearedMessage = stringResource(R.string.logs_cleared)
     var search by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf(LogStatus.ALL) }
+    var status by remember { mutableStateOf(if (initialBlockedFilter) LogStatus.BLOCKED else LogStatus.ALL) }
+    var devices by remember(profile.scope) { mutableStateOf<List<AnalyticsEntry>>(emptyList()) }
+    var selectedDeviceId by remember(profile.scope) { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf<LogsQuery?>(null) }
     var page by remember { mutableStateOf<LogPage?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -369,12 +463,15 @@ internal fun LogsTab(
         liveEntries = emptyList()
     }
 
-    fun newQuery() =
-        LogsQuery(
-            to = Instant.now().toString(),
-            search = search.ifBlank { null },
-            status = status.parameter,
-        )
+    fun newQuery(
+        searchOverride: String = search,
+        deviceOverride: String? = selectedDeviceId,
+    ) = LogsQuery(
+        to = Instant.now().toString(),
+        device = deviceOverride,
+        search = searchOverride.ifBlank { null },
+        status = status.parameter,
+    )
 
     fun load(request: LogsQuery) {
         if (loading || clearing) return
@@ -415,7 +512,34 @@ internal fun LogsTab(
         job.start()
     }
 
-    LaunchedEffect(Unit) { load(newQuery()) }
+    LaunchedEffect(profile.scope) {
+        if (readDevices != null) {
+            devices =
+                try {
+                    readDevices().filter { it.id.isNotBlank() }
+                } catch (_: AccountFailure) {
+                    emptyList()
+                }
+        }
+    }
+    LaunchedEffect(initialBlockedFilter) {
+        if (initialBlockedFilter) {
+            status = LogStatus.BLOCKED
+            onInitialFilterConsumed()
+            load(newQuery())
+        }
+    }
+    LaunchedEffect(initialAutoLive) {
+        if (initialAutoLive) {
+            onInitialAutoLiveConsumed()
+            if (liveJob == null && !clearing) {
+                startLive()
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (!initialBlockedFilter && !initialAutoLive) load(newQuery())
+    }
     LifecycleStartEffect(Unit) {
         onStopOrDispose { stopLive() }
     }
@@ -431,6 +555,7 @@ internal fun LogsTab(
                         val output = context.contentResolver.openOutputStream(uri) ?: throw IOException()
                         output.use { it.write(csv.encodeToByteArray()) }
                         notice = R.string.logs_exported
+                        onShowMessage(exportedMessage)
                     } catch (failure: AccountFailure) {
                         error = failure.error
                     } catch (_: IOException) {
@@ -447,172 +572,199 @@ internal fun LogsTab(
     val live = liveJob != null
     val canFilter = !loading && !clearing && !live
     val entries = if (live) liveEntries else page?.entries.orEmpty()
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    PullToRefreshBox(
+        isRefreshing = loading && !clearing,
+        onRefresh = { if (canFilter) load(newQuery()) },
+        modifier = Modifier.fillMaxSize(),
     ) {
-        item { PageHeading(R.string.logs_open) }
-        item { ActiveProfileCard(profile, accountLabel, onSelectProfile, enabled = !clearing) }
-        item {
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                label = { Text(stringResource(R.string.logs_search)) },
-                placeholder = { Text(stringResource(R.string.logs_search_placeholder)) },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_ui_search),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-                trailingIcon =
-                    if (search.isNotEmpty() && canFilter) {
-                        {
-                            TextButton(onClick = { search = "" }) {
-                                Text(stringResource(R.string.clear_search))
-                            }
-                        }
-                    } else {
-                        null
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item { PageHeading(R.string.logs_open) }
+            item {
+                CompactProfileBar(
+                    profile = profile,
+                    accountLabel = accountLabel,
+                    onSelectProfile = onSelectProfile,
+                    enabled = !clearing,
+                    onQuickSwitch = onQuickSwitchProfile,
+                )
+            }
+            item {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    label = { Text(stringResource(R.string.logs_search)) },
+                    placeholder = { Text(stringResource(R.string.logs_search_placeholder)) },
+                    leadingIcon = {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_ui_search),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
                     },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (canFilter) load(newQuery()) }),
-                singleLine = true,
-                enabled = canFilter,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-        item {
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                LogStatus.entries.forEach { option ->
-                    FilterChip(
-                        selected = status == option,
-                        enabled = canFilter,
-                        onClick = {
-                            if (status != option) {
-                                status = option
-                                load(newQuery())
+                    trailingIcon =
+                        if (search.isNotEmpty() && canFilter) {
+                            {
+                                TextButton(onClick = { search = "" }) {
+                                    Text(stringResource(R.string.clear_search))
+                                }
                             }
-                        },
-                        label = { Text(stringResource(option.label)) },
-                    )
-                }
-            }
-        }
-        item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                FilledTonalButton(
-                    onClick = { if (live) stopLive() else startLive() },
-                    enabled = !loading && !clearing,
-                    colors =
-                        if (live) {
-                            ButtonDefaults.filledTonalButtonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            )
                         } else {
-                            ButtonDefaults.filledTonalButtonColors()
+                            null
                         },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { if (canFilter) load(newQuery()) }),
+                    singleLine = true,
+                    enabled = canFilter,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_ui_live),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(if (live) R.string.logs_live_stop else R.string.logs_live_start))
-                }
-                OutlinedButton(onClick = { load(newQuery()) }, enabled = canFilter) {
-                    Text(stringResource(R.string.logs_refresh))
-                }
-                TextButton(onClick = { exporter.launch("nextdns-logs.csv") }, enabled = !clearing && !exporting) {
-                    Text(stringResource(R.string.logs_export_csv))
-                }
-                if (profile.role.canEditConfiguration()) {
-                    TextButton(
-                        onClick = { showClear = true },
-                        enabled = !loading && !clearing && !exporting,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) {
-                        Text(stringResource(R.string.logs_clear))
+                    LogStatus.entries.forEach { option ->
+                        FilterChip(
+                            selected = status == option,
+                            enabled = canFilter,
+                            onClick = {
+                                if (status != option) {
+                                    status = option
+                                    load(newQuery())
+                                }
+                            },
+                            label = { Text(stringResource(option.label)) },
+                        )
                     }
                 }
             }
-        }
-        if (live) {
             item {
-                DashboardSectionCard(
-                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                    contentPadding = 12.dp,
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        stringResource(R.string.logs_live_unfiltered),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                    )
-                }
-            }
-        }
-        if (loading || clearing || exporting) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        val currentNotice = notice
-        if (currentNotice != null) {
-            item {
-                DashboardSectionCard(contentPadding = 12.dp) {
-                    Text(stringResource(currentNotice), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-        val currentError = error
-        if (currentError != null) {
-            item {
-                DashboardSectionCard(contentPadding = 12.dp) {
-                    AccountErrorText(currentError)
-                }
-            }
-        }
-        if (entries.isEmpty() && !loading && !clearing && error == null) {
-            item {
-                DashboardSectionCard {
-                    Text(
-                        stringResource(if (live) R.string.logs_waiting_live else R.string.logs_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        items(entries) { entry ->
-            LogRow(entry = entry, onClick = { selectedEntry = entry })
-        }
-        if (!live && !loading && !clearing) {
-            val nextCursor = page?.nextCursor?.takeUnless { it == query?.cursor }
-            if (nextCursor != null) {
-                item {
                     FilledTonalButton(
-                        onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
-                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { if (live) stopLive() else startLive() },
+                        enabled = !loading && !clearing,
+                        colors =
+                            if (live) {
+                                ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            } else {
+                                ButtonDefaults.filledTonalButtonColors()
+                            },
                     ) {
-                        Text(stringResource(R.string.dashboard_next_page))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_ui_live),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(if (live) R.string.logs_live_stop else R.string.logs_live_start))
+                    }
+                    OutlinedButton(onClick = { load(newQuery()) }, enabled = canFilter) {
+                        Text(stringResource(R.string.logs_refresh))
+                    }
+                    if (devices.isNotEmpty()) {
+                        DeviceFilterMenu(
+                            devices = devices,
+                            selectedDeviceId = selectedDeviceId,
+                            enabled = canFilter,
+                            onSelect = { deviceId ->
+                                if (selectedDeviceId != deviceId) {
+                                    selectedDeviceId = deviceId
+                                    load(newQuery(deviceOverride = deviceId))
+                                }
+                            },
+                        )
+                    }
+                    TextButton(onClick = { exporter.launch("nextdns-logs.csv") }, enabled = !clearing && !exporting) {
+                        Text(stringResource(R.string.logs_export_csv))
+                    }
+                    if (profile.role.canEditConfiguration()) {
+                        TextButton(
+                            onClick = { showClear = true },
+                            enabled = !loading && !clearing && !exporting,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Text(stringResource(R.string.logs_clear))
+                        }
                     }
                 }
             }
-        }
-        item {
-            Text(
-                stringResource(R.string.logs_export_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            if (live) {
+                item {
+                    DashboardSectionCard(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                        contentPadding = 12.dp,
+                    ) {
+                        Text(
+                            stringResource(R.string.logs_live_unfiltered),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
+                }
+            }
+            if (loading || clearing || exporting) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            val currentNotice = notice
+            if (currentNotice != null) {
+                item {
+                    DashboardSectionCard(contentPadding = 12.dp) {
+                        Text(stringResource(currentNotice), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            val currentError = error
+            if (currentError != null) {
+                item {
+                    DashboardSectionCard(contentPadding = 12.dp) {
+                        AccountErrorText(currentError)
+                    }
+                }
+            }
+            if (entries.isEmpty() && !loading && !clearing && error == null) {
+                item {
+                    EmptyStateCard(
+                        iconRes = if (live) R.drawable.ic_ui_live else R.drawable.ic_nav_logs,
+                        titleRes = if (live) R.string.logs_waiting_live else R.string.logs_empty,
+                        subtitleRes = if (live) null else R.string.empty_logs_hint,
+                        showArtwork = !live,
+                        mascotMood = MascotMood.CURIOUS,
+                    )
+                }
+            }
+            items(entries) { entry ->
+                LogRow(entry = entry, onClick = { selectedEntry = entry })
+            }
+            if (!live && !loading && !clearing) {
+                val nextCursor = page?.nextCursor?.takeUnless { it == query?.cursor }
+                if (nextCursor != null) {
+                    item {
+                        FilledTonalButton(
+                            onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.dashboard_next_page))
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    stringResource(R.string.logs_export_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
     }
 
@@ -632,7 +784,19 @@ internal fun LogsTab(
                     } else {
                         null
                     },
+                onFilterByDomain =
+                    if (canFilter) {
+                        { domain ->
+                            search = domain
+                            selectedEntry = null
+                            load(newQuery(searchOverride = domain))
+                        }
+                    } else {
+                        null
+                    },
                 onClose = { selectedEntry = null },
+                onOpenConfigCategory = onOpenConfigCategory,
+                onShowMessage = onShowMessage,
             )
         }
     }
@@ -652,6 +816,7 @@ internal fun LogsTab(
                     try {
                         clear()
                         notice = R.string.logs_cleared
+                        onShowMessage(clearedMessage)
                         val request = newQuery()
                         query = request
                         page = read(request)
@@ -771,15 +936,22 @@ private fun LogDetailSheetContent(
     entry: LogEntry,
     canEdit: Boolean = false,
     onAddRule: (suspend (DomainListKind, String) -> SettingUpdateOutcome)? = null,
+    onFilterByDomain: ((String) -> Unit)? = null,
     onClose: () -> Unit,
+    onOpenConfigCategory: ((Int) -> Unit)? = null,
+    onShowMessage: (String) -> Unit = {},
 ) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val copiedMessage = stringResource(R.string.logs_domain_copied)
     val knownStatus = LogStatus.entries.firstOrNull { it.parameter != null && it.parameter == entry.status }
     val statusLabel = if (knownStatus == null) entry.status else stringResource(knownStatus.label)
     var pendingRule by remember(entry) { mutableStateOf<DomainListKind?>(null) }
     var savingRule by remember(entry) { mutableStateOf(false) }
     var ruleNotice by remember(entry) { mutableStateOf<Int?>(null) }
     var ruleError by remember(entry) { mutableStateOf<AccountError?>(null) }
+    var copiedNotice by remember(entry) { mutableStateOf(false) }
     val domainValue = entry.domain?.takeIf { it.isNotBlank() }
 
     Column(
@@ -824,6 +996,60 @@ private fun LogDetailSheetContent(
         }
         if (entry.reasons.isNotEmpty()) {
             DetailField(R.string.logs_detail_reasons, entry.reasons.joinToString("\n"))
+            val explained = remember(entry.reasons) { explainBlockReason(entry.reasons) }
+            if (explained != null) {
+                val (hintRes, categoryRes) = explained
+                DashboardSectionCard(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                    contentPadding = 12.dp,
+                ) {
+                    Text(
+                        stringResource(hintRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    if (onOpenConfigCategory != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onClose()
+                                onOpenConfigCategory(categoryRes)
+                            },
+                        ) {
+                            Text(stringResource(R.string.logs_reason_open_category, stringResource(categoryRes)))
+                        }
+                    }
+                }
+            }
+        }
+        if (domainValue != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("domain", domainValue))
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        copiedNotice = true
+                        onShowMessage(copiedMessage)
+                    },
+                ) {
+                    Text(stringResource(R.string.logs_copy_domain))
+                }
+                if (onFilterByDomain != null) {
+                    OutlinedButton(onClick = { onFilterByDomain(domainValue) }) {
+                        Text(stringResource(R.string.logs_filter_by_domain))
+                    }
+                }
+            }
+            if (copiedNotice) {
+                Text(
+                    stringResource(R.string.logs_domain_copied),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         if (canEdit && onAddRule != null && domainValue != null) {
             if (savingRule) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -862,14 +1088,24 @@ private fun LogDetailSheetContent(
                         Text(stringResource(R.string.logs_quick_deny))
                     }
                 }
-            } else {
+            }
+            var lastConfirmKind by remember(entry) { mutableStateOf<DomainListKind?>(null) }
+            if (confirmKind != null) {
+                lastConfirmKind = confirmKind
+            }
+            AnimatedVisibility(
+                visible = confirmKind != null,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                val activeKind = confirmKind ?: lastConfirmKind ?: DomainListKind.ALLOWLIST
                 DashboardSectionCard(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                     contentPadding = 12.dp,
                 ) {
                     val listName =
                         stringResource(
-                            if (confirmKind == DomainListKind.ALLOWLIST) R.string.config_allowlist else R.string.config_denylist,
+                            if (activeKind == DomainListKind.ALLOWLIST) R.string.config_allowlist else R.string.config_denylist,
                         )
                     Text(
                         stringResource(R.string.logs_quick_rule_warning, domainValue, listName),
@@ -885,7 +1121,7 @@ private fun LogDetailSheetContent(
                                 ruleError = null
                                 scope.launch {
                                     try {
-                                        when (val result = onAddRule(confirmKind, domainValue)) {
+                                        when (val result = onAddRule(activeKind, domainValue)) {
                                             is SettingUpdateOutcome.Updated ->
                                                 ruleNotice =
                                                     if (result.verified) {
@@ -905,7 +1141,7 @@ private fun LogDetailSheetContent(
                         ) {
                             Text(
                                 stringResource(
-                                    if (confirmKind == DomainListKind.ALLOWLIST) {
+                                    if (activeKind == DomainListKind.ALLOWLIST) {
                                         R.string.logs_quick_rule_confirm_allow
                                     } else {
                                         R.string.logs_quick_rule_confirm_deny
@@ -926,6 +1162,31 @@ private fun LogDetailSheetContent(
         ) {
             Text(stringResource(R.string.logs_detail_close))
         }
+    }
+}
+
+private fun explainBlockReason(reasons: List<String>): Pair<Int, Int>? {
+    val joined = reasons.joinToString(" ").lowercase()
+    return when {
+        "denylist" in joined -> R.string.logs_reason_denylist_hint to R.string.config_denylist
+        listOf("parental", "category", "service", "safesearch", "youtube").any { it in joined } ->
+            R.string.logs_reason_parental_hint to R.string.config_parental
+        listOf(
+            "threat",
+            "crypto",
+            "rebind",
+            "newly",
+            "dga",
+            "ddns",
+            "parking",
+            "tld",
+            "hosting",
+            "tunnel",
+            "csam",
+        ).any { it in joined } -> R.string.logs_reason_security_hint to R.string.config_security
+        listOf("blocklist", "native", "disguised", "tracker", "ad", "oisd", "hagezi", "privacy").any { it in joined } ->
+            R.string.logs_reason_privacy_hint to R.string.config_privacy
+        else -> null
     }
 }
 
@@ -955,6 +1216,47 @@ private fun DetailField(
             modifier = Modifier.padding(top = 6.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
         )
+    }
+}
+
+@Composable
+private fun DeviceFilterMenu(
+    devices: List<AnalyticsEntry>,
+    selectedDeviceId: String?,
+    enabled: Boolean,
+    onSelect: (String?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val allLabel = stringResource(R.string.filter_all_devices)
+    val selectedName = devices.firstOrNull { it.id == selectedDeviceId }?.let { it.label ?: it.id }
+    val buttonLabel =
+        if (selectedName != null) {
+            stringResource(R.string.filter_device_label, selectedName)
+        } else {
+            allLabel
+        }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, enabled = enabled) {
+            Text(buttonLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(allLabel) },
+                onClick = {
+                    expanded = false
+                    onSelect(null)
+                },
+            )
+            devices.forEach { device ->
+                DropdownMenuItem(
+                    text = { Text(device.label ?: device.id, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = {
+                        expanded = false
+                        onSelect(device.id)
+                    },
+                )
+            }
+        }
     }
 }
 

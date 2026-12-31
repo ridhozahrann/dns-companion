@@ -27,8 +27,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -66,6 +68,7 @@ internal fun ProfileSetupScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
 
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
@@ -128,6 +131,7 @@ internal fun ProfileSetupScreen(
                     Button(
                         onClick = {
                             clipboard.setText(AnnotatedString(info.privateDnsHostname))
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             copied = true
                         },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
