@@ -1,0 +1,72 @@
+# NextDNS API contract (verified documentation, 2026-12-31)
+Base https://api.nextdns.io; header X-Api-Key. Official API is beta. These are integration requirements, not a live-tested client.
+
+The account and profile selection increment uses only `GET /profiles`. It validates the key before writing an account locally and checks both HTTP status and an `errors` envelope. The production URL is fixed to the official HTTPS host and redirects are disabled. A local account UUID scopes every list operation. The endpoint lists profiles for the whole account and therefore does not take a profile ID. Treat profile IDs as opaque and scope a selected ID to its account. Source checked on 2026-12-31. [List profiles](https://docs.nextdns.io/api-reference/profiles/list) · [Responses and pagination](https://docs.nextdns.io/api-reference/responses).
+
+## Profile routes
+Prefix P = /profiles/{profile}; path components URL-encoded. All JSON reads use data envelope unless documented otherwise. For requests that change state, inspect errors even when HTTP 200.
+
+| Method/path | Purpose |
+|---|---|
+| GET /profiles | list accessible profiles and roles |
+| POST /profiles | create; use documented supported profile fields |
+| GET P | read full configuration |
+| PATCH P | partial scalar/nested settings; arrays and recreation schedule replace |
+| DELETE P | owner deletes; editor/viewer leaves |
+| GET P/setup, P/setup/linkedIp | resolver and linked IP metadata; redact updateToken |
+| PATCH P/setup or P/setup/linkedIp | change linkedIp.ddns only; IPv4 validation; separate explicit review |
+| GET/PATCH P/security | writable booleans below |
+| GET/PATCH P/privacy | tracker/affiliate settings |
+| GET/PATCH P/parentalControl | booleans and recreation schedule |
+| GET/PATCH P/settings, P/settings/logs, P/settings/logs/drop, P/settings/performance, P/settings/blockPage | supported section settings |
+| GET /privacy/blocklists, /privacy/natives, /parentalControl/services, /parentalControl/categories | discover available IDs; no hardcoded inventory |
+| GET/POST/PUT P/{catalog-path} | read/add/replace selections (path from previous row) |
+| DELETE P/{catalog-path}/{id} | remove selection |
+| PATCH P/parentalControl/{services or categories}/{id} | send both active and recreation booleans |
+| GET/POST/PUT P/{allowlist or denylist} | read/add/replace domains |
+| PATCH/DELETE P/{allowlist or denylist}/{id} | toggle / remove entry |
+| GET/POST P/rewrites; DELETE P/rewrites/{rewriteId} | list/add/delete; create returns ID; do not invent PATCH |
+| GET/POST P/access; PATCH/DELETE P/access/{email} | owner only: list/invite/change/revoke |
+| GET P/analytics/{dimension} | aggregated query data |
+| GET P/logs; GET P/logs/stream; GET P/logs/download; DELETE P/logs | history/stream/export/clear |
+
+## Field allowlist
+Security: threatIntelligenceFeeds, aiThreatDetection, cryptojacking, dnsRebinding, nrd, newlyActiveDomains, algorithmicallyGeneratedDomains, ddns, freeHostingDomains, tunnelingEndpoints, dataDropServices, residentialHosting, untrustedCertificates, dnsPayloadDelivery, decentralizedWebGateways, highRiskTlds, parking. All boolean. Preview fields labeled. Legacy googleSafeBrowsing/idnHomographs/typosquatting/dga are ignored by server: never write. Manual TLD blocking uses bare TLD in denylist; not legacy security.tlds. CSAM canonical settings.csam, not security.csam.
+
+Privacy: disguisedTrackers, rotatingAdDomains, allowAffiliate; blocklists/natives entries {id}. Parental: safeSearch, youtubeRestrictedMode, blockBypass; services/categories {id,active,recreation}; recreation {timezone,times} using IANA zone and lowercase days with HH:MM:SS on half-hour increments; midnight end allowed; empty times clears schedule and resets recreation flags.
+
+Settings: logs.enabled, logs.drop.ip, logs.drop.domain, logs.retention (3600,21600,86400,604800,2592000,7776000,15552000,31536000,63072000 seconds), logs.location (us/eu/ch; prior location history becomes unavailable); performance.ecs/cacheBoost/cnameFlattening; blockPage.enabled; bav/web3/csam. Do not write setup token or read-only values.
+
+## Payload examples (synthetic)
+PATCH P/settings/performance: {"cacheBoost":true}
+POST P/denylist: {"id":"example.com","active":true}
+POST P/rewrites: {"name":"printer.example.com","content":"192.0.2.10"}
+POST P/access: {"email":"tester@example.com","role":"viewer"}
+Array replacement: PUT P/allowlist with complete array, not intended additions alone. Never use [] except an explicitly confirmed clear. Domain IDs lowercase ASCII/Punycode, no wildcard/dot prefix; inactive entries count toward 5000/list, max request body 1 MiB. Allowlist takes precedence. Rewrites limit 500, no simultaneous CNAME+address for same host. Sharing limit 50 invitees/members excluding owner.
+
+## Analytics and logs
+Dimension paths: status, domains, reasons, devices, ips, protocols, ipVersions, encryption, queryTypes, dnssec, destinations; append ;series except domains. Use fixed from/to, device, limit/cursor/locale as documented per endpoint. Recheck endpoint-specific parameters, interval and response schema. Pagination cursor opaque; null ends finite page.
+Logs: from/to, sort, limit 10–1000, cursor, device, status, search (case-sensitive), locale, raw. raw includes individual queries; normal view may group. Use history meta.stream.id for SSE resume, Last-Event-ID precedence. IDs may repeat in same millisecond; avoid dedup by ID alone. Keep bounded foreground buffer and cancel on navigation. CSV download returns 302 by default; redirect=0 returns data.url. Export covers all retained history, not selected filters. Treat the download URL as a bearer secret; use a separate unauthenticated client and never forward the API key off API host. Clear is owner/editor only, removes all history and derived analytics for the whole profile, is irreversible, and prior generated export URLs may remain accessible.
+
+## Error and rate handling
+204 = empty success (then verify); 2xx with errors = rejected, e.g. duplicate/conflict/different. 400 validation, 403 authRequired/insufficientRole, 404 missing/no access, 413 oversized, 429 throttle, 5xx transient. Map to typed errors, preserve sanitized code. Unknown/schema mismatch fails closed for writes. Profile shared limit 300 reads and 60 writes/min; subscription/account-wide and streaming/download limits also exist. Honor Retry-After when provided, exponential jitter/backoff, bounded read retry; ambiguous writes require fresh read before retry. Never retry destructive writes blindly.
+
+## Sources
+- https://docs.nextdns.io/llms.txt (documentation index)
+- https://docs.nextdns.io/api-reference/quickstart
+- https://docs.nextdns.io/api-reference/profiles/overview
+- https://docs.nextdns.io/api-reference/profiles/list
+- https://docs.nextdns.io/api-reference/profiles/settings
+- https://docs.nextdns.io/api-reference/profiles/update
+- https://docs.nextdns.io/api-reference/profiles/domain-lists
+- https://docs.nextdns.io/api-reference/profiles/rewrites
+- https://docs.nextdns.io/api-reference/profiles/sharing
+- https://docs.nextdns.io/api-reference/profiles/setup
+- https://docs.nextdns.io/api-reference/analytics/overview
+- https://docs.nextdns.io/api-reference/logs/list
+- https://docs.nextdns.io/api-reference/logs/stream
+- https://docs.nextdns.io/api-reference/logs/download
+- https://docs.nextdns.io/api-reference/logs/clear
+- https://docs.nextdns.io/api-reference/responses
+
+Release gate: confirm exact endpoint schemas against official current docs, then disposable-account smoke tests. Do not assume account management, subscription billing, OS-level current DNS status or dashboard-only options are exposed.

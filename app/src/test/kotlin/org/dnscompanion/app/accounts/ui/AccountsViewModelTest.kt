@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.dnscompanion.app.accounts.ui
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
+import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.AccountId
+import org.dnscompanion.app.accounts.domain.AccountRef
+import org.dnscompanion.app.accounts.domain.AccountRepository
+import org.dnscompanion.app.accounts.domain.AccountWorkspace
+import org.dnscompanion.app.accounts.domain.ApiKey
+import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.ProfileId
+import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.accounts.domain.ProfileScope
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AccountsViewModelTest {
+    private val a = AccountId("account-a")
+    private val b = AccountId("account-b")
+    private val sharedId = ProfileId("same")
+
+    @Test
+    fun lateResponseCannotReplaceNewAccountAndSelectionRequiresCurrentScope() =
+        runAccountsTest {
+            val selectedA = ProfileScope(a, sharedId)
+            val selectedB = ProfileScope(b, sharedId)
+            val repository = FakeRepository(AccountWorkspace(listOf(account(a, sharedId), account(b)), a))
+            val delayedA = CompletableDeferred<ProfileList>()
+            repository.readProfiles = { id ->
+                if (id == a) withContext(NonCancellable) { delayedA.await() } else profiles(b)
+            }
+            val viewModel = AccountsViewModel(repository)
+            runCurrent()
+            assertTrue(viewModel.state.value.loadingProfiles)
+
+            viewModel.switchAccount(b)
+            runCurrent()
+            assertEquals(
+                b,
+                viewModel.state.value.activeProfiles
+                    ?.accountId,
+            )
+            assertNull(viewModel.state.value.selectedScope)
+            viewModel.selectProfile(selectedA)
+            viewModel.selectProfile(selectedB)
+            runCurrent()
+
+            delayedA.complete(profiles(a))
+            advanceUntilIdle()
+            assertEquals(listOf(selectedB), repository.selections)
+            assertEquals(selectedB, viewModel.state.value.selectedScope)
+            assertEquals(
+                b,
+                viewModel.state.value.activeProfiles
+                    ?.accountId,
+            )
+        }
+
+    @Test
+    fun validatesBeforeConnectingAndShowsSuccessfulEmptyProfileList() =
+        runAccountsTest {
+            val repository = FakeRepository()
+            val viewModel = AccountsViewModel(repository)
+            runCurrent()
+
+            viewModel.startAdding()
+            viewModel.addAccount("Home", "bad\nkey")
+            runCurrent()
+            assertEquals(AccountError.INVALID_KEY_INPUT, viewModel.state.value.formError)
+            assertEquals(0, repository.connectionCount)
+
+            viewModel.addAccount("Home", "synthetic-rejected")
+            runCurrent()
+            assertEquals(AccountError.AUTHENTICATION, viewModel.state.value.formError)
+            assertEquals(
+                emptyList<AccountRef>(),
+                viewModel.state.value.workspace
+                    ?.accounts,
+            )
+
+            viewModel.addAccount(" Home ", " synthetic-accepted ")
+            advanceUntilIdle()
+            assertFalse(viewModel.state.value.adding)
+            assertEquals(
+                "Home",
+                viewModel.state.value.workspace
+                    ?.activeAccount
+                    ?.label,
+            )
+            assertEquals(
+                emptyList<ProfileRef>(),
+                viewModel.state.value.activeProfiles
+                    ?.profiles,
+            )
+            assertNull(viewModel.state.value.selectedScope)
+        }
+
+    @Test
+    fun restoredSelectionOnlyAppearsIfProfileIsStillAccessible() =
+        runAccountsTest {
+            val repository = FakeRepository(AccountWorkspace(listOf(account(a, sharedId)), a))
+            repository.readProfiles = { profiles(a) }
+            val viewModel = AccountsViewModel(repository)
+            advanceUntilIdle()
+            assertEquals(ProfileScope(a, sharedId), viewModel.state.value.selectedScope)
+
+            repository.readProfiles = { ProfileList(a, emptyList()) }
+            viewModel.refreshProfiles()
+            advanceUntilIdle()
+            assertNull(viewModel.state.value.selectedScope)
+        }
+
+    private fun runAccountsTest(test: suspend TestScope.() -> Unit) =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                test()
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    private fun account(
+        id: AccountId,
+        selected: ProfileId? = null,
+    ) = AccountRef(id, id.value, Instant.EPOCH, Instant.EPOCH, selected)
+
+    private fun profiles(id: AccountId): ProfileList =
+        ProfileList(id, listOf(ProfileRef(ProfileScope(id, sharedId), id.value, ProfileRole.OWNER)))
+
+    private class FakeRepository(
+        var snapshot: AccountWorkspace = AccountWorkspace(),
+    ) : AccountRepository {
+        var readProfiles: suspend (AccountId) -> ProfileList = { ProfileList(it, emptyList()) }
+        val selections = mutableListOf<ProfileScope>()
+        var connectionCount = 0
+
+        override suspend fun workspace(): AccountWorkspace = snapshot
+
+        override suspend fun connect(
+            label: String,
+            key: ApiKey,
+        ): ConnectedAccount {
+            connectionCount++
+            if (key.value != "synthetic-accepted") throw AccountFailure(AccountError.AUTHENTICATION)
+            val id = AccountId("new-account")
+            snapshot = AccountWorkspace(listOf(AccountRef(id, label, Instant.EPOCH, Instant.EPOCH, null)), id)
+            return ConnectedAccount(snapshot, ProfileList(id, emptyList()))
+        }
+
+        override suspend fun switchAccount(accountId: AccountId): AccountWorkspace {
+            snapshot = snapshot.copy(activeAccountId = accountId)
+            return snapshot
+        }
+
+        override suspend fun refresh(accountId: AccountId): ProfileList = readProfiles(accountId)
+
+        override suspend fun selectProfile(scope: ProfileScope): AccountWorkspace {
+            selections += scope
+            snapshot =
+                snapshot.copy(
+                    accounts =
+                        snapshot.accounts.map {
+                            if (it.id == scope.accountId) it.copy(selectedProfileId = scope.profileId) else it
+                        },
+                )
+            return snapshot
+        }
+    }
+}

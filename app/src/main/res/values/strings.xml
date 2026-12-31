@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<resources>
+    <string name="app_name">DNS Companion</string>
+    <string name="welcome_heading">Welcome to DNS Companion</string>
+    <string name="welcome_description">An independent Android app for managing NextDNS profiles. DNS Companion is not affiliated with NextDNS.</string>
+    <string name="about_action">About this app</string>
+    <string name="about_heading">About</string>
+    <string name="about_description">Connect a NextDNS account to view its profiles and choose which profile to use in DNS Companion.</string>
+    <string name="about_privacy">DNS Companion has no ads, analytics, or app backend.</string>
+    <string name="navigate_back">Back</string>
+    <string name="accounts_heading">Accounts</string>
+    <string name="profiles_heading">Profiles</string>
+    <string name="profiles_account">Account: %1$s</string>
+    <string name="add_account">Add account</string>
+    <string name="add_account_description">Enter a local label and your NextDNS API key. The key is encrypted on this device after NextDNS validates it.</string>
+    <string name="open_nextdns_account">Open NextDNS account page</string>
+    <string name="error_browser_unavailable">Could not open a browser. Visit my.nextdns.io/account to find your API key.</string>
+    <string name="account_label">Account label</string>
+    <string name="api_key">NextDNS API key</string>
+    <string name="connect_account">Connect account</string>
+    <string name="validating_account">Checking your key with NextDNS…</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Try again</string>
+    <string name="refresh_profiles">Refresh profiles</string>
+    <string name="empty_profiles">This account has no accessible profiles. Create a profile or accept an invitation in NextDNS, then refresh.</string>
+    <string name="choose_profile">Choose an active profile for this account.</string>
+    <string name="active_profile_help">The selected profile is active in DNS Companion.</string>
+    <string name="unnamed_profile">Unnamed profile</string>
+    <string name="profile_details">%1$s · ID %2$s</string>
+    <string name="role_owner">Owner</string>
+    <string name="role_editor">Editor</string>
+    <string name="role_viewer">Viewer</string>
+    <string name="role_unknown">Unknown role</string>
+    <string name="error_label_required">Enter an account label.</string>
+    <string name="error_label_too_long">Use an account label of 60 characters or fewer.</string>
+    <string name="error_duplicate_label">That account label is already in use. Choose a different label.</string>
+    <string name="error_key_input">Enter a valid API key without spaces or line breaks.</string>
+    <string name="error_authentication">NextDNS rejected this API key. Check the key or add an account with a valid key.</string>
+    <string name="error_forbidden">NextDNS denied access to the profile list.</string>
+    <string name="error_rate_limited">NextDNS is limiting requests. Wait before trying again.</string>
+    <string name="error_network">Could not reach NextDNS. Check your connection and try again.</string>
+    <string name="error_unavailable">NextDNS is temporarily unavailable. Try again later.</string>
+    <string name="error_api_response">DNS Companion could not read the NextDNS response. Try again later.</string>
+    <string name="error_key_unavailable">This device can no longer open the saved key. Add the account again with a new local label and a valid API key.</string>
+    <string name="error_local_storage">Could not read or save your account settings on this device. Try again.</string>
+</resources>

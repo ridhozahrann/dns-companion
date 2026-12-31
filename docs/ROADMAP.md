@@ -1,0 +1,20 @@
+# Incremental development roadmap
+
+No deadlines committed. All F01–F15 required before first stable release; each phase ends with tests and review. Feature priorities proposed within approved scope.
+
+Phase 0 starts with the offline Android app and local test fixtures. See [foundation decisions](adr/0001-android-foundation.md) and [verification status](TESTING.md#foundation-verification).
+
+Phase 1 starts with account connection, isolated profile lists, and active-profile selection. Profile CRUD, configuration reads, and local account removal remain on the Phase 1 checklist.
+
+| Phase | Deliverables | Exit criteria |
+|---|---|---|
+| 0 Foundation | Gradle, SDK/JDK/version checks, GPL text, original theme/navigation, CI, permission/backup rules, fake API, ADRs | debug build + tests; package/name/license checks; no secrets |
+| 1 Accounts & profiles | F01 secure multi-account, role handling, read configuration, home, profile CRUD | role/isolation and duplicate/error paths pass |
+| 2 Configuration | F02–F07 security, privacy, parental, lists, rewrites, settings; F13 setup | every documented supported field mapped/tested; destructive reviews |
+| 3 Data protection | F11 snapshots/restore/export, F12 comparison, mutation coordinator | snapshot redaction, partial failure and restore tests |
+| 4 Presets + bulk | F10 curated versioned mappings, variants/import/custom; F15 bulk | pinned attribution/licenses; catalog validation; preview, conflict/partial outcomes |
+| 5 Observability & sharing | F08 analytics, F09 logs/SSE/export/clear, F14 sharing | correct ranges/cursors, no persistence/log leaks, role gates |
+| 6 Polish | localization infrastructure, accessibility, performance, security and all feature regression | F01–F15 acceptance criteria pass; no high-risk unresolved defects |
+| 7 Release | signed APK, GitHub tag/source/changelog, F-Droid metadata/submission | verified install/upgrade and release evidence; F-Droid acceptance external |
+
+Dependencies: mutation coordinator begins in phase 2, snapshot support required before large changes. API beta compatibility review at every phase. Stop release if unsupported API behavior undermines safe writes; document exceptions instead of fake capabilities. No automatic deployment, iOS, marketplace, background automation or custom DNS client.

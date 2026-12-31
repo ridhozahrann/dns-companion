@@ -1,0 +1,51 @@
+# Test plan
+
+No live testing completed; this is the test specification.
+
+| Level | Cases | Gate |
+|---|---|---|
+| Unit | domain/Punycode validation, rewrite type/conflict, schedule, role matrix, diff, snapshot redaction, preset schema/version/limits | deterministic tests pass |
+| API contract (MockWebServer) | 200 data, 200 errors, 204 empty, 400/403/404/413/429/5xx, invalid JSON/unknown fields, timeout after sent write, catalog changes | no false success, no undocumented request |
+| Integration | multiple accounts same profile IDs, switch during request, credential invalidation, cancellation, duplicate writes, stale remote data, Room migrations | zero cross-account leakage, safe recovery |
+| Preset/backup | unknown/deprecated field skip, partial list apply, empty list confirmation, unsupported version, tampered checksum, partial failure and fresh rollback | no silent overwrites, secrets absent |
+| Analytics/logs | fixed windows, pagination null/repeated cursor, missing privacy fields, SSE disconnect/repeated ID, filter changes, bounded buffer, CSV redirect without auth | accurate display and no secret forwarding |
+| UI | all 15 feature paths, owner/editor/viewer, loading/offline/empty/error, TalkBack, dark/light, 200% font, landscape | navigable and accessible |
+| Security | filesystem/backup scan for keys, HTTP header redaction, token scrub, malicious imports, no tracker dependencies, cleartext blocked | no critical/high unresolved findings |
+| Release | clean reproducible build as practicable, signed APK installation/upgrade, dependency review, privacy/license checks | documented evidence |
+
+## Mandatory regression examples
+1. Adding duplicate domain returns HTTP 200 errors; UI says duplicate, not applied.
+2. A full array with one omitted entry removes it; preview explicitly lists removal. A single POST preserves others.
+3. Extending a preset across two profiles with second failure reports first verified and second failed; no blanket rollback claim.
+4. Viewer attempts toggle; no mutation request. Stale editor receives insufficientRole then refreshes role.
+5. Timeout after write: fetch and compare; do not repeat until resolved.
+6. Account A response returns after switching to B: A never appears on B.
+7. Catalog removes ID: skip or block operation with explanation.
+8. Reconnection SSE same ID with distinct entries: preserve legitimate entries; close on leaving screen.
+9. Sharing invite and CSV redirect scrub credentials; invalid redirect fails safely.
+10. Backup import has unexpected credential key; reject or strip with warning; never store secret as preset.
+
+## Live smoke tests
+Only after implementation, use explicitly approved disposable profile(s) on a test account; test actual owner/editor/viewer with separate credentials where feasible. Establish baseline snapshot, run minimal read/write per endpoint, verify restore of supported settings. Never test profile delete/log clear on personal data. Record status/code and sanitized result; no live keys in CI.
+Trace every F01–F15 acceptance criterion in [FEATURES](FEATURES.md) to tests. Record API documentation date, test environment and known failures.
+
+## Foundation verification
+
+The host-side smoke test uses MockWebServer on loopback to serve an empty profiles list from a synthetic fixture. The Compose device test covers Welcome → About → Back. Device coverage includes TalkBack, 200% font size, landscape, and dark mode once an emulator or device is available.
+
+The standard build tasks are [documented in the README](../README.md#build). The device test uses `:app:connectedDebugAndroidTest` when a test device is available. Phase 0 has no real-account tests or remote integration.
+
+On Windows with Temurin JDK 17, Android SDK Platform 37.0, and Build-Tools 36.0.0, the full Gradle check passed on 2026-12-31. Spotless passed, the host test reported one pass, and both the debug and instrumentation APKs assembled. The final offline lint run reported no issues. The preceding online run also reported available upgrades for pinned tool and library versions.
+
+The debug APK manifest confirmed the provisional package ID, minSdk 28, targetSdk 37, disabled backup and cleartext flags, and no Internet permission. The Compose test APK was built. Device execution and manual accessibility checks remain open.
+
+## Phase 1 account and profile checks
+
+- The host-side API tests exercise the documented `GET /profiles` contract against MockWebServer, including HTTP 200 with an error envelope, an empty list, invalid responses, redirects, and throttling. The repository and ViewModel tests cover validation before persistence, per-account credentials and profile choices, and cancellation when switching accounts.
+- The on-device tests exercise Android Keystore encryption and storage restoration with synthetic keys. They also cover Welcome, About, and opening and cancelling the add-account form.
+- The Android checks workflow runs the host checks and invokes `:app:connectedDebugAndroidTest` on an Android 15 (API 35) x86_64 GitHub-hosted emulator with hardware acceleration. CI uses synthetic data. Live smoke testing requires an approved disposable NextDNS account.
+- The app APK is uploaded as `dns-companion-debug` after the build. HTML and XML emulator reports, when generated, are uploaded as `dns-companion-emulator-tests` even if an emulator test fails. Run the workflow on push or pull request, or start it manually from the Actions tab after it is on the default branch.
+
+Local Windows verification on 2026-12-31 passed Spotless, lint, seven host tests, and both debug assemblies with JDK 17 and SDK Platform 37.0. The final offline lint report listed zero issues. The APK uses the existing local debug signing certificate. The instrumentation APK was compiled; device execution, real-account verification, and the GitHub workflow run remain open.
+
+The emulator workflow passed local `actionlint` validation. The first hosted run is pending because this checkout has no GitHub remote.

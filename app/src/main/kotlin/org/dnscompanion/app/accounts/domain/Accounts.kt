@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.dnscompanion.app.accounts.domain
+
+import java.time.Instant
+
+@JvmInline
+value class AccountId(
+    val value: String,
+)
+
+@JvmInline
+value class ProfileId(
+    val value: String,
+)
+
+data class ProfileScope(
+    val accountId: AccountId,
+    val profileId: ProfileId,
+)
+
+data class AccountRef(
+    val id: AccountId,
+    val label: String,
+    val createdAt: Instant,
+    val lastValidatedAt: Instant,
+    val selectedProfileId: ProfileId?,
+)
+
+data class AccountWorkspace(
+    val accounts: List<AccountRef> = emptyList(),
+    val activeAccountId: AccountId? = null,
+) {
+    val activeAccount: AccountRef?
+        get() = accounts.firstOrNull { it.id == activeAccountId }
+}
+
+enum class ProfileRole { OWNER, EDITOR, VIEWER, UNKNOWN }
+
+data class ProfileRef(
+    val scope: ProfileScope,
+    val name: String?,
+    val role: ProfileRole,
+)
+
+data class ProfileList(
+    val accountId: AccountId,
+    val profiles: List<ProfileRef>,
+)
+
+data class ConnectedAccount(
+    val workspace: AccountWorkspace,
+    val profiles: ProfileList,
+)
+
+class ApiKey(
+    val value: String,
+) {
+    override fun toString(): String = "[redacted]"
+}
+
+enum class AccountError {
+    LABEL_REQUIRED,
+    LABEL_TOO_LONG,
+    DUPLICATE_LABEL,
+    INVALID_KEY_INPUT,
+    AUTHENTICATION,
+    FORBIDDEN,
+    RATE_LIMITED,
+    NETWORK,
+    SERVICE_UNAVAILABLE,
+    API_RESPONSE,
+    KEY_UNAVAILABLE,
+    LOCAL_STORAGE,
+}
+
+class AccountFailure(
+    val error: AccountError,
+) : Exception(error.name)
+
+interface AccountRepository {
+    suspend fun workspace(): AccountWorkspace
+
+    suspend fun connect(
+        label: String,
+        key: ApiKey,
+    ): ConnectedAccount
+
+    suspend fun switchAccount(accountId: AccountId): AccountWorkspace
+
+    suspend fun refresh(accountId: AccountId): ProfileList
+
+    suspend fun selectProfile(scope: ProfileScope): AccountWorkspace
+}
+
+class ConnectAccount(
+    private val repository: AccountRepository,
+) {
+    suspend operator fun invoke(
+        label: String,
+        input: String,
+    ): ConnectedAccount {
+        val localLabel = label.trim()
+        val key = input.trim()
+        when {
+            localLabel.isBlank() -> throw AccountFailure(AccountError.LABEL_REQUIRED)
+            localLabel.length > 60 -> throw AccountFailure(AccountError.LABEL_TOO_LONG)
+            key.isEmpty() || key.length > 4096 || key.any { it !in '!'..'~' } ->
+                throw AccountFailure(AccountError.INVALID_KEY_INPUT)
+        }
+        return repository.connect(localLabel, ApiKey(key))
+    }
+}
