@@ -5,6 +5,8 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-31
+
 ### Added
 - `Clear all local data` option in `More` with explicit confirmation (clears saved keys, selections, and snapshots atomically).
 - Quick `Allow domain` / `Deny domain` actions inside the `Logs` query detail bottom sheet (with role check and inline confirmation warning).
