@@ -5,6 +5,8 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
 ### Added
 - `Recently blocked` card on `Home` with inline `Allow` confirmation, haptic feedback, and `View all` jump to blocked logs.
 - `Top blocking reasons` card (24h) and factual profile health chips (`Security`, `Blocklists`, `Logging`) on `Home`.
