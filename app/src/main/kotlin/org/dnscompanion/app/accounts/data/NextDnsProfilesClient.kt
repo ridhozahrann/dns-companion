@@ -576,7 +576,11 @@ internal class NextDnsProfilesClient(
                                 close(AccountFailure(AccountError.API_RESPONSE))
                                 return
                             }
-                            val source = response.body.source()
+                            val source = response.body?.source()
+                            if (source == null) {
+                                close(AccountFailure(AccountError.API_RESPONSE))
+                                return
+                            }
                             try {
                                 while (!source.exhausted()) {
                                     val line = source.readUtf8Line() ?: break
@@ -645,7 +649,12 @@ internal class NextDnsProfilesClient(
                                 return
                             }
                             try {
-                                continuation.resume(response.body.string())
+                                val body = response.body?.string()
+                                if (body == null) {
+                                    continuation.resumeWithException(AccountFailure(AccountError.API_RESPONSE))
+                                    return
+                                }
+                                continuation.resume(body)
                             } catch (_: IOException) {
                                 continuation.resumeWithException(AccountFailure(AccountError.NETWORK))
                             }
