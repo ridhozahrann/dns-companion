@@ -162,154 +162,154 @@ internal fun HomePage(
         },
         modifier = Modifier.fillMaxSize(),
     ) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (account != null) {
-            PageHeading(R.string.tab_home)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (account != null) {
+                PageHeading(R.string.tab_home)
+            }
+            state.error?.let { AccountErrorText(it) }
+            when {
+                profile != null && account != null -> {
+                    val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
+                    ProfileHeaderCard(
+                        profile = profile,
+                        accountLabel = account.label,
+                        onSelectProfile = onSelectProfile,
+                        enabled = !state.busy,
+                        onQuickSwitch = onQuickSwitchProfile,
+                    )
+                    key(refreshEpoch) {
+                        if (readConfigSummary != null) {
+                            ProfileHealthChipsRow(
+                                profile = profile,
+                                readConfigSummary = readConfigSummary,
+                                cachedConfig = if (useCached) cachedConfig else null,
+                                onLoaded = onConfigLoaded,
+                                onOpenConfig = onConfig,
+                            )
+                        }
+                        if (wideLayout && readRecentBlocked != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                QuickOverviewCard(
+                                    profile = profile,
+                                    readAnalytics = readAnalytics,
+                                    onViewAnalytics = onAnalytics,
+                                    cachedEntries = if (useCached) cachedOverview else null,
+                                    onLoaded = onOverviewLoaded,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                RecentlyBlockedCard(
+                                    profile = profile,
+                                    readRecentBlocked = readRecentBlocked,
+                                    onAllowDomain = onAllowDomain,
+                                    onViewAllBlocked = onViewBlockedLogs,
+                                    cachedEntries = if (useCached) cachedRecentBlocked else null,
+                                    onLoaded = onRecentBlockedLoaded,
+                                    onShowMessage = onShowMessage,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        } else {
+                            QuickOverviewCard(
+                                profile = profile,
+                                readAnalytics = readAnalytics,
+                                onViewAnalytics = onAnalytics,
+                                cachedEntries = if (useCached) cachedOverview else null,
+                                onLoaded = onOverviewLoaded,
+                            )
+                            if (readRecentBlocked != null) {
+                                RecentlyBlockedCard(
+                                    profile = profile,
+                                    readRecentBlocked = readRecentBlocked,
+                                    onAllowDomain = onAllowDomain,
+                                    onViewAllBlocked = onViewBlockedLogs,
+                                    cachedEntries = if (useCached) cachedRecentBlocked else null,
+                                    onLoaded = onRecentBlockedLoaded,
+                                    onShowMessage = onShowMessage,
+                                )
+                            }
+                        }
+                        if (readTopReasons != null) {
+                            TopBlockingReasonsCard(
+                                profile = profile,
+                                readTopReasons = readTopReasons,
+                                onViewAnalytics = onAnalytics,
+                                cachedEntries = if (useCached) cachedTopReasons else null,
+                            onLoaded = onTopReasonsLoaded,
+                        )
+                    }
+                    }
+                    GroupLabel(R.string.home_quick_actions)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            QuickActionTile(
+                                title = R.string.home_action_config,
+                                iconRes = R.drawable.ic_ui_settings,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                onClick = onConfig,
+                                modifier = Modifier.weight(1f),
+                            )
+                            QuickActionTile(
+                                title = R.string.home_action_setup,
+                                iconRes = R.drawable.ic_ui_dns,
+                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                onClick = onSetup,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            QuickActionTile(
+                                title = R.string.home_action_presets,
+                                iconRes = R.drawable.ic_ui_presets,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                onClick = onPresets,
+                                modifier = Modifier.weight(1f),
+                            )
+                            QuickActionTile(
+                                title = R.string.home_action_snapshots,
+                                iconRes = R.drawable.ic_ui_snapshot,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                onClick = onSnapshots,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+                account != null -> {
+                    DashboardSectionCard {
+                        Text(
+                            stringResource(R.string.profiles_account, account.label),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ProfilePrompt(state, onSelectProfile)
+                }
+                else -> {
+                    WelcomeHeroCard(
+                        state = state,
+                        onAddAccount = onAddAccount,
+                        onRetry = onRetry,
+                    )
+                }
+            }
         }
-        state.error?.let { AccountErrorText(it) }
-        when {
-            profile != null && account != null -> {
-                val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
-                ProfileHeaderCard(
-                    profile = profile,
-                    accountLabel = account.label,
-                    onSelectProfile = onSelectProfile,
-                    enabled = !state.busy,
-                    onQuickSwitch = onQuickSwitchProfile,
-                )
-                key(refreshEpoch) {
-                if (readConfigSummary != null) {
-                    ProfileHealthChipsRow(
-                        profile = profile,
-                        readConfigSummary = readConfigSummary,
-                        cachedConfig = if (useCached) cachedConfig else null,
-                        onLoaded = onConfigLoaded,
-                        onOpenConfig = onConfig,
-                    )
-                }
-                if (wideLayout && readRecentBlocked != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        QuickOverviewCard(
-                            profile = profile,
-                            readAnalytics = readAnalytics,
-                            onViewAnalytics = onAnalytics,
-                            cachedEntries = if (useCached) cachedOverview else null,
-                            onLoaded = onOverviewLoaded,
-                            modifier = Modifier.weight(1f),
-                        )
-                        RecentlyBlockedCard(
-                            profile = profile,
-                            readRecentBlocked = readRecentBlocked,
-                            onAllowDomain = onAllowDomain,
-                            onViewAllBlocked = onViewBlockedLogs,
-                            cachedEntries = if (useCached) cachedRecentBlocked else null,
-                            onLoaded = onRecentBlockedLoaded,
-                            onShowMessage = onShowMessage,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    QuickOverviewCard(
-                        profile = profile,
-                        readAnalytics = readAnalytics,
-                        onViewAnalytics = onAnalytics,
-                        cachedEntries = if (useCached) cachedOverview else null,
-                        onLoaded = onOverviewLoaded,
-                    )
-                    if (readRecentBlocked != null) {
-                        RecentlyBlockedCard(
-                            profile = profile,
-                            readRecentBlocked = readRecentBlocked,
-                            onAllowDomain = onAllowDomain,
-                            onViewAllBlocked = onViewBlockedLogs,
-                            cachedEntries = if (useCached) cachedRecentBlocked else null,
-                            onLoaded = onRecentBlockedLoaded,
-                            onShowMessage = onShowMessage,
-                        )
-                    }
-                }
-                if (readTopReasons != null) {
-                    TopBlockingReasonsCard(
-                        profile = profile,
-                        readTopReasons = readTopReasons,
-                        onViewAnalytics = onAnalytics,
-                        cachedEntries = if (useCached) cachedTopReasons else null,
-                        onLoaded = onTopReasonsLoaded,
-                    )
-                }
-                }
-                GroupLabel(R.string.home_quick_actions)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        QuickActionTile(
-                            title = R.string.home_action_config,
-                            iconRes = R.drawable.ic_ui_settings,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            onClick = onConfig,
-                            modifier = Modifier.weight(1f),
-                        )
-                        QuickActionTile(
-                            title = R.string.home_action_setup,
-                            iconRes = R.drawable.ic_ui_dns,
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            onClick = onSetup,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        QuickActionTile(
-                            title = R.string.home_action_presets,
-                            iconRes = R.drawable.ic_ui_presets,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            onClick = onPresets,
-                            modifier = Modifier.weight(1f),
-                        )
-                        QuickActionTile(
-                            title = R.string.home_action_snapshots,
-                            iconRes = R.drawable.ic_ui_snapshot,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            onClick = onSnapshots,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-            account != null -> {
-                DashboardSectionCard {
-                    Text(
-                        stringResource(R.string.profiles_account, account.label),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                ProfilePrompt(state, onSelectProfile)
-            }
-            else -> {
-                WelcomeHeroCard(
-                    state = state,
-                    onAddAccount = onAddAccount,
-                    onRetry = onRetry,
-                )
-            }
-        }
-    }
     }
 }
 

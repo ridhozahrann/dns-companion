@@ -605,190 +605,190 @@ internal fun LogsTab(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-            item { PageHeading(R.string.logs_open) }
-            item {
-                CompactProfileBar(
-                    profile = profile,
-                    accountLabel = accountLabel,
-                    onSelectProfile = onSelectProfile,
-                    enabled = !clearing,
-                    onQuickSwitch = onQuickSwitchProfile,
-                )
-            }
-            item {
-                OutlinedTextField(
-                    value = search,
-                    onValueChange = { search = it },
-                    label = { Text(stringResource(R.string.logs_search)) },
-                    placeholder = { Text(stringResource(R.string.logs_search_placeholder)) },
-                    leadingIcon = {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ui_search),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    },
-                    trailingIcon =
-                        if (search.isNotEmpty() && canFilter) {
-                            {
-                                TextButton(onClick = { search = "" }) {
-                                    Text(stringResource(R.string.clear_search))
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { if (canFilter) load(newQuery()) }),
-                    singleLine = true,
-                    enabled = canFilter,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            item {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    LogStatus.entries.forEach { option ->
-                        FilterChip(
-                            selected = status == option,
-                            enabled = canFilter,
-                            onClick = {
-                                if (status != option) {
-                                    status = option
-                                    load(newQuery())
-                                }
-                            },
-                            label = { Text(stringResource(option.label)) },
-                        )
-                    }
+                item { PageHeading(R.string.logs_open) }
+                item {
+                    CompactProfileBar(
+                        profile = profile,
+                        accountLabel = accountLabel,
+                        onSelectProfile = onSelectProfile,
+                        enabled = !clearing,
+                        onQuickSwitch = onQuickSwitchProfile,
+                    )
                 }
-            }
-            item {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    FilledTonalButton(
-                        onClick = { if (live) stopLive() else startLive() },
-                        enabled = !loading && !clearing,
-                        colors =
-                            if (live) {
-                                ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                            } else {
-                                ButtonDefaults.filledTonalButtonColors()
-                            },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ui_live),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(if (live) R.string.logs_live_stop else R.string.logs_live_start))
-                    }
-                    OutlinedButton(onClick = { load(newQuery()) }, enabled = canFilter) {
-                        Text(stringResource(R.string.logs_refresh))
-                    }
-                    if (devices.isNotEmpty()) {
-                        DeviceFilterMenu(
-                            devices = devices,
-                            selectedDeviceId = selectedDeviceId,
-                            enabled = canFilter,
-                            onSelect = { deviceId ->
-                                if (selectedDeviceId != deviceId) {
-                                    selectedDeviceId = deviceId
-                                    load(newQuery(deviceOverride = deviceId))
+                item {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        label = { Text(stringResource(R.string.logs_search)) },
+                        placeholder = { Text(stringResource(R.string.logs_search_placeholder)) },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_search),
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                        trailingIcon =
+                            if (search.isNotEmpty() && canFilter) {
+                                {
+                                    TextButton(onClick = { search = "" }) {
+                                        Text(stringResource(R.string.clear_search))
+                                    }
                                 }
+                            } else {
+                                null
                             },
-                        )
-                    }
-                    TextButton(onClick = { exporter.launch("nextdns-logs.csv") }, enabled = !clearing && !exporting) {
-                        Text(stringResource(R.string.logs_export_csv))
-                    }
-                    if (profile.role.canEditConfiguration()) {
-                        TextButton(
-                            onClick = { showClear = true },
-                            enabled = !loading && !clearing && !exporting,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) {
-                            Text(stringResource(R.string.logs_clear))
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { if (canFilter) load(newQuery()) }),
+                        singleLine = true,
+                        enabled = canFilter,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                item {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        LogStatus.entries.forEach { option ->
+                            FilterChip(
+                                selected = status == option,
+                                enabled = canFilter,
+                                onClick = {
+                                    if (status != option) {
+                                        status = option
+                                        load(newQuery())
+                                    }
+                                },
+                                label = { Text(stringResource(option.label)) },
+                            )
                         }
                     }
                 }
-            }
-            if (live) {
                 item {
-                    DashboardSectionCard(
-                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-                        contentPadding = 12.dp,
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            stringResource(R.string.logs_live_unfiltered),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        FilledTonalButton(
+                            onClick = { if (live) stopLive() else startLive() },
+                            enabled = !loading && !clearing,
+                            colors =
+                                if (live) {
+                                    ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                } else {
+                                    ButtonDefaults.filledTonalButtonColors()
+                                },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ui_live),
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(if (live) R.string.logs_live_stop else R.string.logs_live_start))
+                        }
+                        OutlinedButton(onClick = { load(newQuery()) }, enabled = canFilter) {
+                            Text(stringResource(R.string.logs_refresh))
+                        }
+                        if (devices.isNotEmpty()) {
+                            DeviceFilterMenu(
+                                devices = devices,
+                                selectedDeviceId = selectedDeviceId,
+                                enabled = canFilter,
+                                onSelect = { deviceId ->
+                                    if (selectedDeviceId != deviceId) {
+                                        selectedDeviceId = deviceId
+                                        load(newQuery(deviceOverride = deviceId))
+                                    }
+                                },
+                            )
+                        }
+                        TextButton(onClick = { exporter.launch("nextdns-logs.csv") }, enabled = !clearing && !exporting) {
+                            Text(stringResource(R.string.logs_export_csv))
+                        }
+                        if (profile.role.canEditConfiguration()) {
+                            TextButton(
+                                onClick = { showClear = true },
+                                enabled = !loading && !clearing && !exporting,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) {
+                                Text(stringResource(R.string.logs_clear))
+                            }
+                        }
+                    }
+                }
+                if (live) {
+                    item {
+                        DashboardSectionCard(
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            contentPadding = 12.dp,
+                        ) {
+                            Text(
+                                stringResource(R.string.logs_live_unfiltered),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        }
+                    }
+                }
+                if (loading || clearing || exporting) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                val currentNotice = notice
+                if (currentNotice != null) {
+                    item {
+                        DashboardSectionCard(contentPadding = 12.dp) {
+                            Text(stringResource(currentNotice), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                val currentError = error
+                if (currentError != null) {
+                    item {
+                        DashboardSectionCard(contentPadding = 12.dp) {
+                            AccountErrorText(currentError)
+                        }
+                    }
+                }
+                if (entries.isEmpty() && !loading && !clearing && error == null) {
+                    item {
+                        EmptyStateCard(
+                            iconRes = if (live) R.drawable.ic_ui_live else R.drawable.ic_nav_logs,
+                            titleRes = if (live) R.string.logs_waiting_live else R.string.logs_empty,
+                            subtitleRes = if (live) null else R.string.empty_logs_hint,
+                            showArtwork = !live,
+                            mascotMood = MascotMood.CURIOUS,
                         )
                     }
                 }
-            }
-            if (loading || clearing || exporting) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            val currentNotice = notice
-            if (currentNotice != null) {
-                item {
-                    DashboardSectionCard(contentPadding = 12.dp) {
-                        Text(stringResource(currentNotice), style = MaterialTheme.typography.bodyMedium)
+                items(entries) { entry ->
+                    LogRow(entry = entry, onClick = { selectedEntry = entry })
+                }
+                if (!live && !loading && !clearing) {
+                    val nextCursor = page?.nextCursor?.takeUnless { it == query?.cursor }
+                    if (nextCursor != null) {
+                        item {
+                            FilledTonalButton(
+                                onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.dashboard_next_page))
+                            }
+                        }
                     }
                 }
-            }
-            val currentError = error
-            if (currentError != null) {
                 item {
-                    DashboardSectionCard(contentPadding = 12.dp) {
-                        AccountErrorText(currentError)
-                    }
-                }
-            }
-            if (entries.isEmpty() && !loading && !clearing && error == null) {
-                item {
-                    EmptyStateCard(
-                        iconRes = if (live) R.drawable.ic_ui_live else R.drawable.ic_nav_logs,
-                        titleRes = if (live) R.string.logs_waiting_live else R.string.logs_empty,
-                        subtitleRes = if (live) null else R.string.empty_logs_hint,
-                        showArtwork = !live,
-                        mascotMood = MascotMood.CURIOUS,
+                    Text(
+                        stringResource(R.string.logs_export_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
-            items(entries) { entry ->
-                LogRow(entry = entry, onClick = { selectedEntry = entry })
-            }
-            if (!live && !loading && !clearing) {
-                val nextCursor = page?.nextCursor?.takeUnless { it == query?.cursor }
-                if (nextCursor != null) {
-                    item {
-                        FilledTonalButton(
-                            onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.dashboard_next_page))
-                        }
-                    }
-                }
-            }
-            item {
-                Text(
-                    stringResource(R.string.logs_export_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
         }
         AnimatedVisibility(
             visible = showJumpToTop,
