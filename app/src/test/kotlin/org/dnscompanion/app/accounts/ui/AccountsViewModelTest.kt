@@ -382,6 +382,8 @@ class AccountsViewModelTest {
 
         override suspend fun readConfiguration(scope: ProfileScope): ProfileDetails = readDetails(scope)
 
+        override suspend fun readConfigurationForCompare(scope: ProfileScope): ProfileDetails = readDetails(scope)
+
         override suspend fun updateSecuritySetting(
             scope: ProfileScope,
             setting: ProfileSetting,

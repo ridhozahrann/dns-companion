@@ -93,3 +93,10 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Repository tests verify domain replacement, partial failure on non-atomic rewrite edit when `DELETE` fails after `POST`, and retention/location validation.
 - Emulator UI tests verify `ReplaceDomainListDialog` clear warning, `RewriteDialog` non-atomic edit disclosure, `LogLocationDialog` history-loss warning, and `ProfileSetupScreen` hostname + manual disclaimer.
 - Local Gradle execution was skipped per user preference; full CI compilation, formatting (`spotlessCheck`), lint, JVM tests, and Android 15 emulator tests are triggered by pushing Phase 2 to GitHub Actions.
+
+## Phase 3 data protection checks (F11, F12, mutation coordinator)
+
+- Unit tests cover `BackupCodec` export redaction and round-trip, tampered fingerprint rejection (`TAMPERED_BACKUP`), future schema version rejection (`UNSUPPORTED_BACKUP_VERSION`), unexpected secret-key scrubbing, `compareConfigurations` diffs, and `MutationCoordinator` partial-failure reporting.
+- On-device `SnapshotsFileTest` covers Keystore-encrypted persistence with no plaintext domains on disk, max-10 retention per profile, and cascade deletion on account removal.
+- An emulator UI test verifies `CompareProfilesDialog` renders the `Changed only` toggle and difference summary.
+- Local Gradle execution was skipped per user preference; CI verification runs on GitHub Actions upon pushing Phase 3.

@@ -305,6 +305,25 @@ internal class AccountsRepository(
         return ProfileDetails(configuration, fetchedAt)
     }
 
+    override suspend fun readConfigurationForCompare(scope: ProfileScope): ProfileDetails {
+        val credential =
+            withContext(io) {
+                if (store.workspace().activeAccountId != scope.accountId) {
+                    throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+                }
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val configuration = api.getProfile(scope, credential)
+        val fetchedAt = clock.instant()
+        withContext(io) {
+            if (store.workspace().activeAccountId != scope.accountId) {
+                throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+            }
+        }
+        if (configuration.scope != scope) throw AccountFailure(AccountError.API_RESPONSE)
+        return ProfileDetails(configuration, fetchedAt)
+    }
+
     override suspend fun updateSecuritySetting(
         scope: ProfileScope,
         setting: ProfileSetting,

@@ -11,13 +11,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.dnscompanion.app.accounts.data.BackupCodec
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
+import org.dnscompanion.app.accounts.domain.BackupImportResult
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.ConfigurationComparison
 import org.dnscompanion.app.accounts.domain.ConnectAccount
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
@@ -27,9 +30,11 @@ import org.dnscompanion.app.accounts.domain.ManageDomainLists
 import org.dnscompanion.app.accounts.domain.ManageParentalCatalog
 import org.dnscompanion.app.accounts.domain.ManagePrivacyCatalog
 import org.dnscompanion.app.accounts.domain.ManageProfiles
+import org.dnscompanion.app.accounts.domain.MutationCoordinator
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileAction
+import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileEditReview
@@ -39,14 +44,19 @@ import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.ProfileSnapshot
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
+import org.dnscompanion.app.accounts.domain.RestorationOutcome
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
+import org.dnscompanion.app.accounts.domain.SnapshotRepository
 import org.dnscompanion.app.accounts.domain.UpdateParentalSetting
 import org.dnscompanion.app.accounts.domain.UpdatePrivacySetting
 import org.dnscompanion.app.accounts.domain.UpdateProfileSetting
 import org.dnscompanion.app.accounts.domain.UpdateRecreationSchedule
 import org.dnscompanion.app.accounts.domain.UpdateSecuritySetting
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
+import org.dnscompanion.app.accounts.domain.compareConfigurations
+import java.time.Instant
 
 data class AccountsUiState(
     val workspace: AccountWorkspace? = null,
@@ -123,7 +133,9 @@ internal sealed interface CatalogState {
 
 class AccountsViewModel(
     private val repository: AccountRepository,
+    private val snapshots: SnapshotRepository? = null,
 ) : ViewModel() {
+    private val mutationCoordinator = MutationCoordinator(repository)
     private val connectAccount = ConnectAccount(repository)
     private val getActiveProfileDetails = GetActiveProfileDetails(repository)
     private val getProfileSetup = GetProfileSetup(repository)
@@ -332,6 +344,52 @@ class AccountsViewModel(
         location: String,
     ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateProfileSetting.updateLogLocation(scope, location) }
 
+    internal suspend fun listSnapshots(scope: ProfileScope): List<ProfileSnapshot> =
+        snapshots?.listSnapshots(scope).orEmpty()
+
+    internal suspend fun captureSnapshot(
+        scope: ProfileScope,
+        originLabel: String?,
+        configuration: ProfileConfiguration,
+    ): ProfileSnapshot? = snapshots?.saveSnapshot(scope, originLabel, configuration)
+
+    internal suspend fun deleteSnapshot(
+        scope: ProfileScope,
+        snapshotId: String,
+    ) {
+        snapshots?.deleteSnapshot(scope, snapshotId)
+    }
+
+    internal fun exportBackupJson(
+        configuration: ProfileConfiguration,
+        originLabel: String?,
+    ): String = BackupCodec.exportJson(configuration, Instant.now(), originLabel)
+
+    internal fun importBackupJson(
+        raw: String,
+        targetScope: ProfileScope,
+    ): BackupImportResult = BackupCodec.importJson(raw, targetScope)
+
+    internal suspend fun restoreConfiguration(
+        scope: ProfileScope,
+        current: ProfileConfiguration,
+        target: ProfileConfiguration,
+    ): RestorationOutcome {
+        requireSelectedProfile(scope)
+        val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+        if (!selected.role.canEditConfiguration()) throw AccountFailure(AccountError.FORBIDDEN)
+        return mutationCoordinator.restoreSupportedSettings(scope, current, target)
+    }
+
+    internal suspend fun compareWithProfile(
+        leftScope: ProfileScope,
+        rightScope: ProfileScope,
+    ): ConfigurationComparison {
+        val left = repository.readConfiguration(leftScope).configuration
+        val right = repository.readConfigurationForCompare(rightScope).configuration
+        return compareConfigurations(left, right)
+    }
+
     private suspend fun executeSettingUpdate(
         scope: ProfileScope,
         action: suspend () -> SettingUpdateResult,
@@ -447,6 +505,7 @@ class AccountsViewModel(
         profileJob?.cancel()
         runLocal {
             val updated = repository.removeAccount(target.id)
+            snapshots?.deleteAccountSnapshots(target.id)
             mutableState.update {
                 it.copy(
                     workspace = updated,

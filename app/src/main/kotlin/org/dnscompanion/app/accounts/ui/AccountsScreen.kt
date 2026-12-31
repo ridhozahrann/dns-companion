@@ -373,6 +373,8 @@ internal fun AccountErrorText(error: AccountError) {
             AccountError.API_RESPONSE -> R.string.error_api_response
             AccountError.KEY_UNAVAILABLE -> R.string.error_key_unavailable
             AccountError.LOCAL_STORAGE -> R.string.error_local_storage
+            AccountError.UNSUPPORTED_BACKUP_VERSION -> R.string.error_unsupported_backup_version
+            AccountError.TAMPERED_BACKUP -> R.string.error_tampered_backup
         }
     Text(
         stringResource(label),

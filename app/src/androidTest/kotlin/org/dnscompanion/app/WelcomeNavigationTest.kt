@@ -35,7 +35,9 @@ import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
+import org.dnscompanion.app.accounts.domain.compareConfigurations
 import org.dnscompanion.app.accounts.ui.CatalogState
+import org.dnscompanion.app.accounts.ui.CompareProfilesDialog
 import org.dnscompanion.app.accounts.ui.LogLocationDialog
 import org.dnscompanion.app.accounts.ui.ProfileActionDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
@@ -360,5 +362,38 @@ class WelcomeNavigationTest {
 
         compose.onNodeWithText("abc123.dns.nextdns.io").assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.setup_manual_disclaimer)).assertIsDisplayed()
+    }
+
+    @Test
+    fun compareProfilesDialogShowsChangedOnlyToggleAndDiffSummary() {
+        val left =
+            ProfileConfiguration(
+                scope = ProfileScope(AccountId("a"), ProfileId("p1")),
+                name = "Home",
+                settings = mapOf(ProfileSetting.THREAT_FEEDS to true),
+            )
+        val right =
+            ProfileConfiguration(
+                scope = ProfileScope(AccountId("a"), ProfileId("p2")),
+                name = "Work",
+                settings = mapOf(ProfileSetting.THREAT_FEEDS to false),
+            )
+        val comparison = compareConfigurations(left, right)
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    CompareProfilesDialog(
+                        candidates = listOf(ProfileRef(right.scope, "Work", ProfileRole.OWNER)),
+                        comparison = comparison,
+                        error = null,
+                        onSelectCandidate = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText(compose.activity.getString(R.string.compare_changed_only)).assertIsDisplayed()
+        compose.onNode(isToggleable()).assertIsDisplayed()
     }
 }

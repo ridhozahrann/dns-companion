@@ -78,6 +78,8 @@ enum class AccountError {
     API_RESPONSE,
     KEY_UNAVAILABLE,
     LOCAL_STORAGE,
+    UNSUPPORTED_BACKUP_VERSION,
+    TAMPERED_BACKUP,
 }
 
 class AccountFailure(
@@ -101,6 +103,8 @@ interface AccountRepository {
     suspend fun selectProfile(scope: ProfileScope): AccountWorkspace
 
     suspend fun readConfiguration(scope: ProfileScope): ProfileDetails
+
+    suspend fun readConfigurationForCompare(scope: ProfileScope): ProfileDetails
 
     suspend fun updateSecuritySetting(
         scope: ProfileScope,

@@ -6,7 +6,9 @@ Phase 0 starts with the offline Android app and local test fixtures. See [founda
 
 Phase 1 implementation is complete, including account connection, local account removal, isolated profile lists, active-profile selection, read-only configuration details, and profile creation, rename, delete, and leave. It has been pushed to GitHub Actions for verification. Local account removal remains separate from remote profile management.
 
-Phase 2 implementation is complete: F02 security settings, F03 privacy switches/catalogs, F04 parental controls/recreation schedule, F05 allowlist/denylist domain lists, F06 DNS rewrites, F07 settings (logging/drop/performance/block page/BAV/Web3/CSAM, retention, log storage region), and F13 Android Private DNS setup guidance. All writes use owner/editor gating, single-attempt transport, and read-back verification. Verification is performed on GitHub Actions to keep local development lightweight.
+Phase 2 implementation is complete: F02 security settings, F03 privacy switches/catalogs, F04 parental controls/recreation schedule, F05 allowlist/denylist domain lists, F06 DNS rewrites, F07 settings, and F13 Android Private DNS setup guidance.
+
+Phase 3 implementation is complete: F11 local Keystore-encrypted snapshots (10 per profile, cascaded on account removal), redacted JSON backup export/import (version + SHA-256 fingerprint + secret-key scrubbing), F12 read-only profile comparison (`Changed only` toggle), and `MutationCoordinator` for step-by-step non-atomic restoration reporting. Verification runs on GitHub Actions.
 
 | Phase | Deliverables | Exit criteria |
 |---|---|---|

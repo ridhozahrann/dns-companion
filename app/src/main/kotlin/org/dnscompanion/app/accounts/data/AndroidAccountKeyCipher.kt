@@ -35,9 +35,22 @@ internal interface AccountKeyCipher {
     ): ApiKey
 }
 
+internal interface SnapshotCipher {
+    fun encrypt(
+        context: String,
+        plaintext: ByteArray,
+    ): EncryptedAccountKey
+
+    fun decrypt(
+        context: String,
+        encrypted: EncryptedAccountKey,
+    ): ByteArray
+}
+
 internal class AndroidAccountKeyCipher(
     private val alias: String,
-) : AccountKeyCipher {
+) : AccountKeyCipher,
+    SnapshotCipher {
     override fun encrypt(
         accountId: AccountId,
         key: ApiKey,
@@ -80,6 +93,40 @@ internal class AndroidAccountKeyCipher(
             } finally {
                 plaintext.fill(0)
             }
+        }
+
+    override fun encrypt(
+        context: String,
+        plaintext: ByteArray,
+    ): EncryptedAccountKey =
+        crypto(AccountError.LOCAL_STORAGE) {
+            val store = openKeyStore()
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            try {
+                cipher.init(Cipher.ENCRYPT_MODE, store.getKey(alias, null) as? SecretKey ?: generateKey())
+            } catch (_: KeyPermanentlyInvalidatedException) {
+                store.deleteEntry(alias)
+                cipher.init(Cipher.ENCRYPT_MODE, generateKey())
+            } catch (_: UnrecoverableKeyException) {
+                store.deleteEntry(alias)
+                cipher.init(Cipher.ENCRYPT_MODE, generateKey())
+            }
+            cipher.updateAAD(context.encodeToByteArray())
+            val encoder = Base64.getEncoder()
+            EncryptedAccountKey(encoder.encodeToString(cipher.iv), encoder.encodeToString(cipher.doFinal(plaintext)))
+        }
+
+    override fun decrypt(
+        context: String,
+        encrypted: EncryptedAccountKey,
+    ): ByteArray =
+        crypto(AccountError.KEY_UNAVAILABLE) {
+            val secret = openKeyStore().getKey(alias, null) as? SecretKey ?: throw AccountFailure(AccountError.KEY_UNAVAILABLE)
+            val decoder = Base64.getDecoder()
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(128, decoder.decode(encrypted.nonce)))
+            cipher.updateAAD(context.encodeToByteArray())
+            cipher.doFinal(decoder.decode(encrypted.ciphertext))
         }
 
     private fun accountContext(id: AccountId): ByteArray = "dns-companion/account-key/v1/${id.value}".encodeToByteArray()

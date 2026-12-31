@@ -35,18 +35,25 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.ConfigurationComparison
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.ProfileSnapshot
+import org.dnscompanion.app.accounts.domain.RestorationOutcome
+import org.dnscompanion.app.accounts.domain.canEditConfiguration
 import org.dnscompanion.app.accounts.ui.AccountsScreen
 import org.dnscompanion.app.accounts.ui.AccountsViewModel
 import org.dnscompanion.app.accounts.ui.CatalogState
+import org.dnscompanion.app.accounts.ui.CompareProfilesDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.ProfileSetupScreen
 import org.dnscompanion.app.accounts.ui.ProfileSetupState
 import org.dnscompanion.app.accounts.ui.SettingUpdateOutcome
+import org.dnscompanion.app.accounts.ui.SnapshotsDialog
 
 private const val WELCOME = "welcome"
 private const val ABOUT = "about"
@@ -89,6 +96,12 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                     var nativeCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
                     var servicesCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
                     var categoriesCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
+                    var showSnapshots by remember(profile.scope) { mutableStateOf(false) }
+                    var savedSnapshots by remember(profile.scope) { mutableStateOf<List<ProfileSnapshot>>(emptyList()) }
+                    var restorationOutcome by remember(profile.scope) { mutableStateOf<RestorationOutcome?>(null) }
+                    var showCompare by remember(profile.scope) { mutableStateOf(false) }
+                    var comparison by remember(profile.scope) { mutableStateOf<ConfigurationComparison?>(null) }
+                    var compareError by remember(profile.scope) { mutableStateOf<AccountError?>(null) }
                     val coroutineScope = rememberCoroutineScope()
                     val runMutation: (ProfileSetting?, suspend () -> SettingUpdateOutcome) -> Unit = { setting, call ->
                         if (pendingSetting == null && !busyAction) {
@@ -228,7 +241,84 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             onUpdateLogLocation = { location ->
                                 runMutation(null) { accounts.updateLogLocation(profile.scope, location) }
                             },
+                            onOpenSnapshots = {
+                                showSnapshots = true
+                                restorationOutcome = null
+                                coroutineScope.launch {
+                                    savedSnapshots = accounts.listSnapshots(profile.scope)
+                                }
+                            },
+                            onOpenCompare = {
+                                showCompare = true
+                                comparison = null
+                                compareError = null
+                            },
                         )
+                        val readyConfig = (details as? ProfileDetailsState.Ready)?.details?.configuration
+                        if (showSnapshots && readyConfig != null) {
+                            SnapshotsDialog(
+                                currentConfig = readyConfig,
+                                snapshots = savedSnapshots,
+                                canEdit = profile.role.canEditConfiguration(),
+                                busy = busyAction,
+                                restorationOutcome = restorationOutcome,
+                                onSaveSnapshot = {
+                                    coroutineScope.launch {
+                                        accounts.captureSnapshot(profile.scope, account.label, readyConfig)
+                                        savedSnapshots = accounts.listSnapshots(profile.scope)
+                                    }
+                                },
+                                onDeleteSnapshot = { snapshotId ->
+                                    coroutineScope.launch {
+                                        accounts.deleteSnapshot(profile.scope, snapshotId)
+                                        savedSnapshots = accounts.listSnapshots(profile.scope)
+                                    }
+                                },
+                                onExportJson = { accounts.exportBackupJson(readyConfig, account.label) },
+                                onImportJson = { raw -> accounts.importBackupJson(raw, profile.scope) },
+                                onRestore = { target ->
+                                    busyAction = true
+                                    coroutineScope.launch {
+                                        try {
+                                            val outcome = accounts.restoreConfiguration(profile.scope, readyConfig, target)
+                                            restorationOutcome = outcome
+                                            val finalDetails = outcome.finalDetails
+                                            if (finalDetails != null) {
+                                                details = ProfileDetailsState.Ready(finalDetails)
+                                            }
+                                        } catch (failure: AccountFailure) {
+                                            settingError = failure.error
+                                        } finally {
+                                            busyAction = false
+                                        }
+                                    }
+                                },
+                                onDismiss = { showSnapshots = false },
+                            )
+                        }
+                        if (showCompare) {
+                            val candidates =
+                                state.activeProfiles
+                                    ?.profiles
+                                    .orEmpty()
+                                    .filter { it.scope != profile.scope }
+                            CompareProfilesDialog(
+                                candidates = candidates,
+                                comparison = comparison,
+                                error = compareError,
+                                onSelectCandidate = { other ->
+                                    compareError = null
+                                    coroutineScope.launch {
+                                        try {
+                                            comparison = accounts.compareWithProfile(profile.scope, other.scope)
+                                        } catch (failure: AccountFailure) {
+                                            compareError = failure.error
+                                        }
+                                    }
+                                },
+                                onDismiss = { showCompare = false },
+                            )
+                        }
                     }
                 } else {
                     InformationScreen(R.string.open_profile_details) {

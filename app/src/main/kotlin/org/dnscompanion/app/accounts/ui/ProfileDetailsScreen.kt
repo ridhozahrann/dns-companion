@@ -93,6 +93,8 @@ internal fun ProfileDetailsScreen(
     onToggleSettings: ((ProfileSetting, Boolean) -> Unit)? = null,
     onUpdateRetention: ((Long) -> Unit)? = null,
     onUpdateLogLocation: ((String) -> Unit)? = null,
+    onOpenSnapshots: (() -> Unit)? = null,
+    onOpenCompare: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
@@ -167,6 +169,16 @@ internal fun ProfileDetailsScreen(
                                 .format(Date.from(state.details.fetchedAt))
                         Text(stringResource(R.string.profile_details_fetched, fetched))
                         TextButton(onClick = onRefresh) { Text(stringResource(R.string.refresh_configuration)) }
+                        if (onOpenSnapshots != null) {
+                            TextButton(onClick = onOpenSnapshots, enabled = !isBusy) {
+                                Text(stringResource(R.string.snapshots_open))
+                            }
+                        }
+                        if (onOpenCompare != null) {
+                            TextButton(onClick = onOpenCompare, enabled = !isBusy) {
+                                Text(stringResource(R.string.compare_open))
+                            }
+                        }
                     }
                 }
             }

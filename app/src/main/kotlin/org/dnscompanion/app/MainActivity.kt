@@ -15,7 +15,12 @@ import org.dnscompanion.app.ui.DnsCompanionTheme
 
 class MainActivity : ComponentActivity() {
     private val accounts: AccountsViewModel by viewModels {
-        viewModelFactory { initializer { AccountsViewModel((application as DnsCompanionApplication).accounts) } }
+        viewModelFactory {
+            initializer {
+                val app = application as DnsCompanionApplication
+                AccountsViewModel(app.accounts, app.snapshots)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
