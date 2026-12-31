@@ -5,8 +5,13 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-31
+
 - Organize the Android app into Home, Config, Analytics, Logs, and More tabs. Group account management and profile tools under More and stop live logs when leaving the tab or putting the app in the background.
 - Pin bundled preset references to the verified upstream guide and license revisions. Show attribution in the picker and keep it in exported presets.
+- Add emulator coverage for landscape navigation at 200% font scale and account/profile isolation across Config, Analytics, and Logs.
+
+This release keeps the `org.dnscompanion.app` application ID and requires Android 9 or newer. The maintainer deferred live NextDNS and manual device checks for the private GitHub release. F-Droid submission remains separate.
 
 ## [0.1.0] - 2026-12-31
 

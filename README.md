@@ -2,7 +2,7 @@
 An independent, privacy-first Android manager for NextDNS. It is not an official NextDNS application and is not affiliated with NextDNS.
 
 ## Status
-Phases 0–6 (all F01–F15 features, adaptive/monochrome icons, locales, dark/200% font test, F-Droid metadata) are complete and verified green on GitHub Actions (`52885696346`: 52/52 unit tests, 20/20 Android 15 emulator tests). Phase 7 release tooling (`CHANGELOG.md`, F-Droid `dependenciesInfo`, optional release signing, manual `release.yml`) is ready pending maintainer live smoke tests, signing, and submission. English is the default. See the [roadmap](docs/ROADMAP.md) for current scope.
+DNS Companion implements all F01–F15 feature families. [GitHub Actions](https://github.com/ridhozahrann/dns-companion/actions/runs/52925145270) passed 24 Android 15 emulator tests, including landscape navigation at 200% font scale and account/profile isolation across Config, Analytics, and Logs. Signed builds are distributed through [GitHub Releases](https://github.com/ridhozahrann/dns-companion/releases). Live NextDNS and manual device checks remain pending. English is the default. See the [roadmap](docs/ROADMAP.md) and [distribution notes](docs/DISTRIBUTION.md).
 
 ## Product
 Manage multiple accounts and profiles, their filtering settings, domain lists, rewrites, access, analytics and logs. Optionally apply community or custom presets, compare configurations, back up and restore supported settings, and obtain Android Private DNS setup instructions. No VPN, DNS interception, proprietary backend, advertising, tracking or telemetry.
