@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.dnscompanion.app.accounts.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class DomainListsTest {
+    @Test
+    fun normalizesIdnToPunycodeLowercasesAndAllowsBareTld() {
+        assertEquals("xn--bcher-kva.example", DomainNormalizer.normalize(" Bücher.Example "))
+        assertEquals("zip", DomainNormalizer.normalize("ZIP"))
+        assertEquals("example.com", DomainNormalizer.normalize("example.com"))
+    }
+
+    @Test
+    fun rejectsWildcardsLeadingDotsUrlsAndSpaces() {
+        listOf("", "*.example.com", ".example.com", "example.com.", "https://example.com", "a b.com", "-bad.com").forEach { raw ->
+            val error =
+                try {
+                    DomainNormalizer.normalize(raw)
+                    throw AssertionError("Expected rejection for: $raw")
+                } catch (failure: AccountFailure) {
+                    failure.error
+                }
+            assertEquals(AccountError.PROFILE_WRITE_REJECTED, error)
+        }
+    }
+
+    @Test
+    fun parsesBulkInputDeduplicatesAndComputesDiff() {
+        val parsed = DomainNormalizer.parseBulkInput("# comment\nExample.COM, bücher.example\nexample.com  zip # tail")
+        assertEquals(listOf("example.com", "xn--bcher-kva.example", "zip"), parsed)
+
+        val current = listOf(ProfileRule("example.com", true), ProfileRule("old.example", true))
+        val target = listOf(ProfileRule("example.com", false), ProfileRule("new.example", true))
+        val diff = computeDomainListDiff(current, target)
+        assertEquals(listOf("new.example"), diff.added)
+        assertEquals(listOf("old.example"), diff.removed)
+        assertEquals(listOf("example.com"), diff.updated)
+    }
+}

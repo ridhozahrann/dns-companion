@@ -19,7 +19,9 @@ import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectAccount
+import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
+import org.dnscompanion.app.accounts.domain.ManageDomainLists
 import org.dnscompanion.app.accounts.domain.ManageParentalCatalog
 import org.dnscompanion.app.accounts.domain.ManagePrivacyCatalog
 import org.dnscompanion.app.accounts.domain.ManageProfiles
@@ -31,6 +33,7 @@ import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
@@ -125,6 +128,7 @@ class AccountsViewModel(
     private val updateParentalSetting = UpdateParentalSetting(repository)
     private val manageParentalCatalog = ManageParentalCatalog(repository)
     private val updateRecreation = UpdateRecreationSchedule(repository)
+    private val manageDomainLists = ManageDomainLists(repository)
     private val manageProfiles = ManageProfiles(repository)
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
@@ -224,6 +228,32 @@ class AccountsViewModel(
         scope: ProfileScope,
         schedule: RecreationSchedule,
     ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateRecreation(scope, schedule) }
+
+    internal suspend fun addDomainRule(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean = true,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageDomainLists.add(scope, kind, domain, active) }
+
+    internal suspend fun setDomainRuleActive(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domainId: String,
+        active: Boolean,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageDomainLists.setActive(scope, kind, domainId, active) }
+
+    internal suspend fun removeDomainRule(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domainId: String,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageDomainLists.remove(scope, kind, domainId) }
+
+    internal suspend fun replaceDomainList(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        entries: List<ProfileRule>,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageDomainLists.replaceAll(scope, kind, entries) }
 
     private suspend fun executeSettingUpdate(
         scope: ProfileScope,

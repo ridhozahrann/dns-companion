@@ -11,6 +11,7 @@ import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -226,6 +227,25 @@ class AccountsRepositoryTest {
             assertTrue(api.parentalServices.isEmpty())
         }
 
+    @Test
+    fun domainListAddToggleRemoveAndReplaceVerify() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val scope = ProfileScope(id, ProfileId("domain-profile"))
+            api.profiles = listOf(ProfileRef(scope, "Home", ProfileRole.OWNER))
+            repository.selectProfile(scope)
+
+            assertTrue(repository.addDomainRule(scope, DomainListKind.DENYLIST, "bad.example", true).verified)
+            assertTrue(repository.updateDomainRuleActive(scope, DomainListKind.DENYLIST, "bad.example", false).verified)
+            assertTrue(repository.removeDomainRule(scope, DomainListKind.DENYLIST, "bad.example").verified)
+            val replacement = listOf(ProfileRule("safe.example", true))
+            assertTrue(repository.replaceDomainList(scope, DomainListKind.ALLOWLIST, replacement).verified)
+            assertEquals(replacement, api.allowlist)
+        }
+
     private suspend fun rejected(action: suspend () -> Unit): AccountError =
         try {
             action()
@@ -312,6 +332,8 @@ class AccountsRepositoryTest {
         val natives = mutableListOf<String>()
         val parentalServices = mutableListOf<ProfileRule>()
         val parentalCategories = mutableListOf<ProfileRule>()
+        val allowlist = mutableListOf<ProfileRule>()
+        val denylist = mutableListOf<ProfileRule>()
         var recreation: RecreationSchedule? = null
         var catalogEntries = emptyList<CatalogEntry>()
         var disconnectAfterWrite = false
@@ -337,6 +359,8 @@ class AccountsRepositoryTest {
                 parentalServices = parentalServices.toList(),
                 parentalCategories = parentalCategories.toList(),
                 recreation = recreation,
+                allowlist = allowlist.toList(),
+                denylist = denylist.toList(),
             )
         }
 
@@ -456,6 +480,58 @@ class AccountsRepositoryTest {
             check(scope.accountId == credential.accountId)
             recreation = schedule
             written("recreation")
+        }
+
+        override suspend fun addDomainRule(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: DomainListKind,
+            domain: String,
+            active: Boolean,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == DomainListKind.ALLOWLIST) allowlist else denylist
+            target += ProfileRule(domain, active)
+            written("domain-add")
+        }
+
+        override suspend fun updateDomainRuleActive(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: DomainListKind,
+            domain: String,
+            active: Boolean,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == DomainListKind.ALLOWLIST) allowlist else denylist
+            val index = target.indexOfFirst { it.id == domain }
+            if (index >= 0) target[index] = target[index].copy(active = active)
+            written("domain-toggle")
+        }
+
+        override suspend fun removeDomainRule(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: DomainListKind,
+            domain: String,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == DomainListKind.ALLOWLIST) allowlist else denylist
+            target.removeAll { it.id == domain }
+            written("domain-remove")
+        }
+
+        override suspend fun replaceDomainList(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: DomainListKind,
+            entries: List<ProfileRule>,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == DomainListKind.ALLOWLIST) allowlist else denylist
+            target.clear()
+            target.addAll(entries)
+            written("domain-replace")
         }
 
         override suspend fun createProfile(

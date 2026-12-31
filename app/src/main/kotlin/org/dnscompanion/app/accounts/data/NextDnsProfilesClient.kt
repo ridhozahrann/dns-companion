@@ -25,6 +25,8 @@ import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.MAX_DOMAIN_LIST_BODY_BYTES
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -32,6 +34,7 @@ import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
@@ -276,6 +279,92 @@ internal class NextDnsProfilesClient(
         when (this) {
             ParentalCatalogKind.SERVICES -> "services"
             ParentalCatalogKind.CATEGORIES -> "categories"
+        }
+
+    override suspend fun addDomainRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean,
+    ) {
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment(kind.pathSegment()).build()
+        val payload =
+            buildJsonObject {
+                put("id", domain)
+                put("active", active)
+            }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(
+            endpoint,
+            credential,
+            scope,
+            "POST",
+            body,
+            acceptNoContent = true,
+            duplicateError = AccountError.DUPLICATE_ENTRY,
+        ) { Unit }
+    }
+
+    override suspend fun updateDomainRuleActive(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment(kind.pathSegment())
+                .addPathSegment(domain)
+                .build()
+        val payload = buildJsonObject { put("active", active) }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
+    override suspend fun removeDomainRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: DomainListKind,
+        domain: String,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment(kind.pathSegment())
+                .addPathSegment(domain)
+                .build()
+        exchange(
+            endpoint,
+            credential,
+            scope,
+            "DELETE",
+            SingleAttemptBody(ByteArray(0).toRequestBody()),
+            acceptNoContent = true,
+        ) { Unit }
+    }
+
+    override suspend fun replaceDomainList(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: DomainListKind,
+        entries: List<ProfileRule>,
+    ) {
+        val payload = encodeDomainList(entries)
+        if (payload.encodeToByteArray().size > MAX_DOMAIN_LIST_BODY_BYTES) {
+            throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        }
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment(kind.pathSegment()).build()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PUT", body, acceptNoContent = true) { Unit }
+    }
+
+    private fun DomainListKind.pathSegment(): String =
+        when (this) {
+            DomainListKind.ALLOWLIST -> "allowlist"
+            DomainListKind.DENYLIST -> "denylist"
         }
 
     override suspend fun createProfile(

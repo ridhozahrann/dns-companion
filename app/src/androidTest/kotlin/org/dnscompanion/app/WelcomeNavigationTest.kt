@@ -18,6 +18,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -28,6 +29,7 @@ import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
@@ -38,6 +40,7 @@ import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.ProfileDialog
 import org.dnscompanion.app.accounts.ui.RecreationScheduleDialog
 import org.dnscompanion.app.accounts.ui.RemoveAccountDialog
+import org.dnscompanion.app.accounts.ui.ReplaceDomainListDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -255,6 +258,32 @@ class WelcomeNavigationTest {
         compose.onNodeWithText(compose.activity.getString(R.string.config_recreation_confirm_clear)).performClick()
         compose.runOnIdle {
             assertEquals(listOf(RecreationSchedule("UTC", emptyMap())), confirmed)
+        }
+    }
+
+    @Test
+    fun replaceDomainListDialogShowsClearWarningAndRequiresConfirmation() {
+        val replaced = mutableListOf<List<ProfileRule>>()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    ReplaceDomainListDialog(
+                        kind = DomainListKind.DENYLIST,
+                        current = listOf(ProfileRule("existing.example", true)),
+                        busy = false,
+                        onConfirm = { replaced += it },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText(compose.activity.getString(R.string.config_domain_mode_replace)).performClick()
+        val warning = compose.activity.getString(R.string.config_domain_clear_warning)
+        compose.onNodeWithText(warning).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.config_domain_confirm_clear)).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(emptyList<ProfileRule>()), replaced)
         }
     }
 }

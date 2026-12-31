@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
@@ -83,6 +84,18 @@ internal fun encodeRecreationPatch(schedule: RecreationSchedule): String =
                 )
             },
         )
+    }.toString()
+
+internal fun encodeDomainList(entries: List<ProfileRule>): String =
+    buildJsonArray {
+        entries.forEach { entry ->
+            add(
+                buildJsonObject {
+                    put("id", entry.id)
+                    put("active", entry.active ?: true)
+                },
+            )
+        }
     }.toString()
 
 internal fun readCatalogEntries(data: JsonElement): List<CatalogEntry> {

@@ -10,10 +10,12 @@ import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
@@ -193,6 +195,41 @@ class NextDnsProfilesClientTest {
                 """{"recreation":{"timezone":"UTC","times":{"monday":{"start":"18:00:00","end":"20:00:00"}}}}""",
                 requests[5].body.readUtf8(),
             )
+        }
+
+    @Test
+    fun handlesDomainListCrudAndFullArrayReplacement() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("office/a"))
+            enqueue("", 204)
+            enqueue("", 204)
+            enqueue("", 204)
+            enqueue("", 204)
+
+            client.addDomainRule(scope, second, DomainListKind.DENYLIST, "example.com", active = true)
+            client.updateDomainRuleActive(scope, second, DomainListKind.DENYLIST, "example.com", active = false)
+            client.removeDomainRule(scope, second, DomainListKind.DENYLIST, "example.com")
+            client.replaceDomainList(
+                scope,
+                second,
+                DomainListKind.ALLOWLIST,
+                listOf(ProfileRule("safe.example", true)),
+            )
+
+            val requests = List(4) { server.takeRequest() }
+            assertEquals(listOf("POST", "PATCH", "DELETE", "PUT"), requests.map { it.method })
+            assertEquals(
+                listOf(
+                    "/profiles/office%2Fa/denylist",
+                    "/profiles/office%2Fa/denylist/example.com",
+                    "/profiles/office%2Fa/denylist/example.com",
+                    "/profiles/office%2Fa/allowlist",
+                ),
+                requests.map { it.path },
+            )
+            assertEquals("""{"id":"example.com","active":true}""", requests[0].body.readUtf8())
+            assertEquals("""{"active":false}""", requests[1].body.readUtf8())
+            assertEquals("""[{"id":"safe.example","active":true}]""", requests[3].body.readUtf8())
         }
 
     @Test

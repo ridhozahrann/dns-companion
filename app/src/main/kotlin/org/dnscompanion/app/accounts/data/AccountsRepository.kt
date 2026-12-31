@@ -17,6 +17,9 @@ import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.MAX_DOMAIN_LIST_BODY_BYTES
+import org.dnscompanion.app.accounts.domain.MAX_DOMAIN_LIST_ENTRIES
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -125,6 +128,36 @@ internal interface ProfilesApi {
         scope: ProfileScope,
         credential: AccountCredential,
         schedule: RecreationSchedule,
+    )
+
+    suspend fun addDomainRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean,
+    )
+
+    suspend fun updateDomainRuleActive(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean,
+    )
+
+    suspend fun removeDomainRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: DomainListKind,
+        domain: String,
+    )
+
+    suspend fun replaceDomainList(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: DomainListKind,
+        entries: List<ProfileRule>,
     )
 
     suspend fun createProfile(
@@ -395,6 +428,78 @@ internal class AccountsRepository(
         when (kind) {
             ParentalCatalogKind.SERVICES -> configuration.parentalServices
             ParentalCatalogKind.CATEGORIES -> configuration.parentalCategories
+        }
+
+    override suspend fun addDomainRule(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.addDomainRule(scope, credential, kind, domain, active) },
+            verify = { configuration ->
+                domainRules(configuration, kind)?.any { it.id == domain && it.active == active } == true
+            },
+        )
+
+    override suspend fun updateDomainRuleActive(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updateDomainRuleActive(scope, credential, kind, domain, active) },
+            verify = { configuration ->
+                domainRules(configuration, kind)?.any { it.id == domain && it.active == active } == true
+            },
+        )
+
+    override suspend fun removeDomainRule(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domain: String,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.removeDomainRule(scope, credential, kind, domain) },
+            verify = { configuration ->
+                val observed = domainRules(configuration, kind)
+                observed != null && observed.none { it.id == domain }
+            },
+        )
+
+    override suspend fun replaceDomainList(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        entries: List<ProfileRule>,
+    ): SettingUpdateResult {
+        if (entries.size > MAX_DOMAIN_LIST_ENTRIES ||
+            encodeDomainList(entries).encodeToByteArray().size > MAX_DOMAIN_LIST_BODY_BYTES
+        ) {
+            throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        }
+        val expected = entries.associate { it.id to (it.active ?: true) }
+        return executeAndVerify(
+            scope = scope,
+            write = { credential -> api.replaceDomainList(scope, credential, kind, entries) },
+            verify = { configuration ->
+                val observed = domainRules(configuration, kind)
+                observed != null && observed.associate { it.id to (it.active ?: true) } == expected
+            },
+        )
+    }
+
+    private fun domainRules(
+        configuration: ProfileConfiguration,
+        kind: DomainListKind,
+    ): List<ProfileRule>? =
+        when (kind) {
+            DomainListKind.ALLOWLIST -> configuration.allowlist
+            DomainListKind.DENYLIST -> configuration.denylist
         }
 
     private fun catalogSelection(

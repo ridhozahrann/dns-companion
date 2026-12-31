@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -81,11 +82,19 @@ internal fun ProfileDetailsScreen(
     onUpdateParentalRule: ((ParentalCatalogKind, String, Boolean, Boolean) -> Unit)? = null,
     onRemoveParentalRule: ((ParentalCatalogKind, String) -> Unit)? = null,
     onUpdateRecreation: ((RecreationSchedule) -> Unit)? = null,
+    onAddDomainRule: ((DomainListKind, String) -> Unit)? = null,
+    onToggleDomainRule: ((DomainListKind, String, Boolean) -> Unit)? = null,
+    onRemoveDomainRule: ((DomainListKind, String) -> Unit)? = null,
+    onReplaceDomainList: ((DomainListKind, List<ProfileRule>) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
     var parentalPickerKind by remember { mutableStateOf<ParentalCatalogKind?>(null) }
     var editingRecreation by remember { mutableStateOf(false) }
+    var allowlistSearch by remember(profile.scope) { mutableStateOf("") }
+    var denylistSearch by remember(profile.scope) { mutableStateOf("") }
+    var addDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
+    var replaceDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
     val isBusy = pendingSetting != null || busyAction
     val ready = state as? ProfileDetailsState.Ready
     val configuration = ready?.details?.configuration
@@ -187,10 +196,49 @@ internal fun ProfileDetailsScreen(
                     } else {
                         null
                     },
+                allowlistSearch = allowlistSearch,
+                denylistSearch = denylistSearch,
+                onAllowlistSearchChange = { allowlistSearch = it },
+                onDenylistSearchChange = { denylistSearch = it },
+                onOpenAddDomain = { addDomainKind = it },
+                onOpenReplaceDomain = { replaceDomainKind = it },
+                onToggleDomainRule = onToggleDomainRule,
+                onRemoveDomainRule = onRemoveDomainRule,
+                canEditDomains = onAddDomainRule != null && onReplaceDomainList != null,
             ) { section ->
                 expanded = if (section in expanded) expanded - section else expanded + section
             }
         }
+    }
+    val activeAddDomain = addDomainKind
+    if (activeAddDomain != null && configuration != null && onAddDomainRule != null) {
+        AddDomainDialog(
+            kind = activeAddDomain,
+            busy = isBusy,
+            onConfirm = { domain ->
+                addDomainKind = null
+                onAddDomainRule(activeAddDomain, domain)
+            },
+            onDismiss = { addDomainKind = null },
+        )
+    }
+    val activeReplaceDomain = replaceDomainKind
+    if (activeReplaceDomain != null && configuration != null && onReplaceDomainList != null) {
+        val currentRules =
+            when (activeReplaceDomain) {
+                DomainListKind.ALLOWLIST -> configuration.allowlist.orEmpty()
+                DomainListKind.DENYLIST -> configuration.denylist.orEmpty()
+            }
+        ReplaceDomainListDialog(
+            kind = activeReplaceDomain,
+            current = currentRules,
+            busy = isBusy,
+            onConfirm = { entries ->
+                replaceDomainKind = null
+                onReplaceDomainList(activeReplaceDomain, entries)
+            },
+            onDismiss = { replaceDomainKind = null },
+        )
     }
     val activePicker = pickerKind
     if (activePicker != null && configuration != null && onAddPrivacyItem != null) {
@@ -265,6 +313,15 @@ private fun LazyListScope.configurationSections(
     onUpdateParentalRule: ((ParentalCatalogKind, String, Boolean, Boolean) -> Unit)?,
     onRemoveParentalRule: ((ParentalCatalogKind, String) -> Unit)?,
     onEditRecreation: (() -> Unit)?,
+    allowlistSearch: String,
+    denylistSearch: String,
+    onAllowlistSearchChange: (String) -> Unit,
+    onDenylistSearchChange: (String) -> Unit,
+    onOpenAddDomain: (DomainListKind) -> Unit,
+    onOpenReplaceDomain: (DomainListKind) -> Unit,
+    onToggleDomainRule: ((DomainListKind, String, Boolean) -> Unit)?,
+    onRemoveDomainRule: ((DomainListKind, String) -> Unit)?,
+    canEditDomains: Boolean,
     onToggle: (Int) -> Unit,
 ) {
     ProfileGroup.entries.forEach { group ->
@@ -384,11 +441,34 @@ private fun LazyListScope.configurationSections(
             }
         }
     }
+    val editableDomains = profileRole.canEditConfiguration() && canEditDomains
     section(R.string.config_allowlist, R.string.config_allowlist in expanded, onToggle) {
-        rules(null, config.allowlist)
+        domainListSection(
+            kind = DomainListKind.ALLOWLIST,
+            rules = config.allowlist,
+            searchQuery = allowlistSearch,
+            onSearchChange = onAllowlistSearchChange,
+            editable = editableDomains,
+            isBusy = isBusy,
+            onOpenAdd = onOpenAddDomain,
+            onOpenReplace = onOpenReplaceDomain,
+            onToggleActive = onToggleDomainRule,
+            onRemove = onRemoveDomainRule,
+        )
     }
     section(R.string.config_denylist, R.string.config_denylist in expanded, onToggle) {
-        rules(null, config.denylist)
+        domainListSection(
+            kind = DomainListKind.DENYLIST,
+            rules = config.denylist,
+            searchQuery = denylistSearch,
+            onSearchChange = onDenylistSearchChange,
+            editable = editableDomains,
+            isBusy = isBusy,
+            onOpenAdd = onOpenAddDomain,
+            onOpenReplace = onOpenReplaceDomain,
+            onToggleActive = onToggleDomainRule,
+            onRemove = onRemoveDomainRule,
+        )
     }
     section(R.string.config_rewrites, R.string.config_rewrites in expanded, onToggle) {
         val rewrites = config.rewrites
@@ -445,23 +525,6 @@ private fun LazyListScope.recreation(config: ProfileConfiguration) {
             day.getDisplayName(TextStyle.FULL, locale),
             stringResource(R.string.config_time_range, time.start ?: missing, time.end ?: missing),
         )
-    }
-}
-
-private fun LazyListScope.rules(
-    @StringRes title: Int?,
-    rules: List<ProfileRule>?,
-    showRecreation: Boolean = false,
-) {
-    values(title, rules) { rule ->
-        val active = flagLabel(rule.active)
-        val status =
-            if (showRecreation) {
-                stringResource(R.string.config_parental_rule, active, flagLabel(rule.recreation))
-            } else {
-                active
-            }
-        ValueRow(rule.id, status)
     }
 }
 

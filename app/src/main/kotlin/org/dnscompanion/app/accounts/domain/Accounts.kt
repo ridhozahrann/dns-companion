@@ -169,6 +169,32 @@ interface AccountRepository {
         schedule: RecreationSchedule,
     ): SettingUpdateResult
 
+    suspend fun addDomainRule(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean,
+    ): SettingUpdateResult
+
+    suspend fun updateDomainRuleActive(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domain: String,
+        active: Boolean,
+    ): SettingUpdateResult
+
+    suspend fun removeDomainRule(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        domain: String,
+    ): SettingUpdateResult
+
+    suspend fun replaceDomainList(
+        scope: ProfileScope,
+        kind: DomainListKind,
+        entries: List<ProfileRule>,
+    ): SettingUpdateResult
+
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
 
     suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult

@@ -25,6 +25,7 @@ import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -36,6 +37,7 @@ import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
@@ -302,7 +304,12 @@ class AccountsViewModelTest {
                 SettingUpdateOutcome.Failed(AccountError.FORBIDDEN),
                 viewModel.updateRecreationSchedule(scopeA, RecreationSchedule("UTC", emptyMap())),
             )
+            assertEquals(
+                SettingUpdateOutcome.Failed(AccountError.FORBIDDEN),
+                viewModel.addDomainRule(scopeA, DomainListKind.DENYLIST, "bad.example"),
+            )
             assertEquals(0, repository.parentalWrites)
+            assertEquals(0, repository.domainWrites)
         }
 
     private fun runAccountsTest(test: suspend TestScope.() -> Unit) =
@@ -338,6 +345,7 @@ class AccountsViewModelTest {
         var securityWrites = 0
         var privacyWrites = 0
         var parentalWrites = 0
+        var domainWrites = 0
 
         override suspend fun workspace(): AccountWorkspace = snapshot
 
@@ -462,6 +470,44 @@ class AccountsViewModelTest {
             schedule: RecreationSchedule,
         ): SettingUpdateResult {
             parentalWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun addDomainRule(
+            scope: ProfileScope,
+            kind: DomainListKind,
+            domain: String,
+            active: Boolean,
+        ): SettingUpdateResult {
+            domainWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun updateDomainRuleActive(
+            scope: ProfileScope,
+            kind: DomainListKind,
+            domain: String,
+            active: Boolean,
+        ): SettingUpdateResult {
+            domainWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun removeDomainRule(
+            scope: ProfileScope,
+            kind: DomainListKind,
+            domain: String,
+        ): SettingUpdateResult {
+            domainWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun replaceDomainList(
+            scope: ProfileScope,
+            kind: DomainListKind,
+            entries: List<ProfileRule>,
+        ): SettingUpdateResult {
+            domainWrites++
             error("Not exercised")
         }
 

@@ -35,6 +35,7 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileSetting
@@ -192,6 +193,18 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             },
                             onUpdateRecreation = { schedule ->
                                 runMutation(null) { accounts.updateRecreationSchedule(profile.scope, schedule) }
+                            },
+                            onAddDomainRule = { kind, domain ->
+                                runMutation(null) { accounts.addDomainRule(profile.scope, kind, domain) }
+                            },
+                            onToggleDomainRule = { kind, domain, active ->
+                                runMutation(null) { accounts.setDomainRuleActive(profile.scope, kind, domain, active) }
+                            },
+                            onRemoveDomainRule = { kind, domain ->
+                                runMutation(null) { accounts.removeDomainRule(profile.scope, kind, domain) }
+                            },
+                            onReplaceDomainList = { kind, entries ->
+                                runMutation(null) { accounts.replaceDomainList(profile.scope, kind, entries) }
                             },
                         )
                     }
