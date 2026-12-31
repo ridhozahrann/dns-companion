@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -617,7 +618,11 @@ internal fun LogsTab(
 
     val activeDetail = selectedEntry
     if (activeDetail != null) {
-        ModalBottomSheet(onDismissRequest = { selectedEntry = null }) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { selectedEntry = null },
+            sheetState = sheetState,
+        ) {
             LogDetailSheetContent(
                 entry = activeDetail,
                 canEdit = profile.role.canEditConfiguration() && onAddDomainRule != null,
