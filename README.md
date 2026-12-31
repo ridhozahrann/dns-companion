@@ -2,7 +2,7 @@
 An independent, privacy-first Android manager for NextDNS. It is not an official NextDNS application and is not affiliated with NextDNS.
 
 ## Status
-Phase 6 (polish: adaptive/monochrome app icon, locale config, plurals lint fix, dark mode & 200% font test, F-Droid metadata scaffolding) is complete alongside all 15 feature families (F01–F15). Verification runs on GitHub Actions; Phase 7 (signed release & F-Droid submission) remains open. English is the default. See the [roadmap](docs/ROADMAP.md) for current scope.
+Phases 0–6 (all F01–F15 features, adaptive/monochrome icons, locales, dark/200% font test, F-Droid metadata) are complete and verified green on GitHub Actions (`52885696346`: 52/52 unit tests, 20/20 Android 15 emulator tests). Phase 7 release tooling (`CHANGELOG.md`, F-Droid `dependenciesInfo`, optional release signing, manual `release.yml`) is ready pending maintainer live smoke tests, signing, and submission. English is the default. See the [roadmap](docs/ROADMAP.md) for current scope.
 
 ## Product
 Manage multiple accounts and profiles, their filtering settings, domain lists, rewrites, access, analytics and logs. Optionally apply community or custom presets, compare configurations, back up and restore supported settings, and obtain Android Private DNS setup instructions. No VPN, DNS interception, proprietary backend, advertising, tracking or telemetry.

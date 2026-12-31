@@ -118,4 +118,5 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Added `darkThemeWithLargeFontRendersProfileDetailsAndSetup` instrumentation test exercising dark mode and `fontScale = 2.0f` on `ProfileDetailsScreen`.
 - Converted `config_seconds` to `<plurals>` to resolve the pre-existing `PluralsCandidate` lint warning.
 - Added adaptive + monochrome launcher icons, `locales_config.xml`, and `fastlane/metadata/android/en-US` metadata for F-Droid readiness.
-- Full verification runs on GitHub Actions.
+- Full verification on GitHub Actions run `52885696346` (`15f6e81`) passed `spotlessCheck`, `:app:lintDebug`, 52/52 JVM unit/MockWebServer tests, debug and instrumentation APK assembly, and 20/20 Android 15 emulator UI & Keystore tests (12m 51s).
+- Open before public release: live smoke testing against an approved disposable NextDNS account/profile, manual TalkBack and landscape device review, and signed release APK install/upgrade verification.

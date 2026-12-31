@@ -14,7 +14,9 @@ Phase 4 implementation is complete: F10 versioned preset manifests (3 clean-room
 
 Phase 5 implementation is complete: F08 analytics (`null` vs `0`, cursor pagination), F09 query logs (omitted privacy fields, bounded in-memory SSE live stream cancelled on dismiss, unauthenticated CSV download without forwarding `X-Api-Key`, irreversible clear confirmation), and F14 owner-only sharing (`GET`/`POST`/`PATCH`/`DELETE /access` with URL-encoded email).
 
-Phase 6 polish is complete: adaptive & monochrome launcher icons (`mipmap-anydpi-v26`), `locales_config.xml`, `config_seconds` plurals lint fix, dark-mode + 200% font scale instrumentation test, and F-Droid `fastlane/metadata/android/en-US` scaffolding. Next: Phase 7 signed release & submission review once GitHub Actions and disposable-account live smoke tests pass.
+Phase 6 polish is complete: adaptive & monochrome launcher icons (`mipmap-anydpi-v26`), `locales_config.xml`, `config_seconds` plurals lint fix, dark-mode + 200% font scale instrumentation test, and F-Droid `fastlane/metadata/android/en-US` scaffolding. GitHub Actions run `52885696346` (`15f6e81`) passed Spotless, lint, 52/52 JVM unit tests, and 20/20 Android 15 emulator tests.
+
+Phase 7 release preparation is complete: `dependenciesInfo` disabled for F-Droid, optional env-var release signing configured, `CHANGELOG.md` added, and manual `.github/workflows/release.yml` workflow created. Remaining manual release gates: disposable-account live smoke tests, TalkBack/landscape manual check, name/package review, offline signing key, GitHub Release tag, and F-Droid submission.
 
 | Phase | Deliverables | Exit criteria |
 |---|---|---|

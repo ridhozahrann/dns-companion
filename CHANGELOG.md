@@ -1,0 +1,36 @@
+# Changelog
+
+All notable changes to DNS Companion are documented in this file.
+This project adheres to Semantic Versioning once the first stable release is tagged.
+
+## [Unreleased] - 0.1.0-dev
+
+### Added
+- **Phase 0 (Foundation):** Offline-first Android foundation (minSdk 28, targetSdk 37, provisional package `org.dnscompanion.app`), GPL-3.0-only licensing, Material 3 theme, no-backup / no-cleartext rules, and GitHub Actions CI.
+- **Phase 1 (F01 — Accounts & profiles):** Multi-account API key storage encrypted with Android Keystore AES-GCM, isolated account switching, active profile selection, read-only profile details (stripping `setup`/`updateToken`), owner/editor/viewer lifecycle actions (create, rename, delete, leave) with fresh role checks, and confirmed local account removal.
+- **Phase 2 (F02–F07, F13 — Configuration & setup):**
+  - F02: 17 documented security boolean toggles with single-attempt transport and read-back verification.
+  - F03: Privacy switches plus dynamic blocklist and native tracking protection catalogs (safe rendering of unknown IDs).
+  - F04: Parental controls toggles, dynamic service/category catalogs (`PATCH` sends both `active` and `recreation`), and validated weekly recreation schedule editor (IANA timezone, half-hour intervals, `24:00:00` end, replace/clear review).
+  - F05: Allowlist/denylist search, Punycode/bare-TLD normalization, add/toggle/remove, and bulk import / full-array `PUT` replacement preview (5,000-entry / 1 MiB limits).
+  - F06: DNS rewrites with IPv4/IPv6/CNAME validation, conflict checks, 500-entry cap, and non-atomic edit reporting.
+  - F07: Settings toggles routed to documented sub-paths, 9-option log retention picker, and log storage region selector (`us`/`eu`/`ch`) with history-loss warning.
+  - F13: Manual Android Private DNS setup guidance (`<profileId>.dns.nextdns.io`), copy action, resolver addresses, Settings shortcut, and strict stripping of `linkedIp.updateToken`.
+- **Phase 3 (F11, F12 — Data protection):** Local Keystore-encrypted snapshots (10 per profile, cascaded on account removal), redacted JSON backup export/import (schema version + SHA-256 fingerprint + secret-key scrubbing), read-only profile comparison (`Changed only` toggle), and step-by-step non-atomic `MutationCoordinator`.
+- **Phase 4 (F10, F15 — Presets & bulk editing):** 3 clean-room starter preset references (no auto-apply), SAF JSON import/export, retired-field/catalog validation with skip reasons, selective preview/apply, and account-scoped bulk editing with preflight and independent per-target outcomes.
+- **Phase 5 (F08, F09, F14 — Observability & sharing):** 11-dimension analytics (`null` vs `0`, cursor pagination), paginated query logs with privacy-omission support, bounded 500-entry in-memory SSE live stream, unauthenticated CSV export (no `X-Api-Key` forwarding), irreversible clear confirmation, and owner-only sharing with URL-encoded email path segments.
+- **Phase 6 (Polish):** Adaptive & monochrome launcher icons (`mipmap-anydpi-v26`), `locales_config.xml`, `<plurals>` fix for `config_seconds`, dark-mode + 200% font scale instrumentation test, and F-Droid `fastlane/metadata/android/en-US` metadata.
+- **Phase 7 (Release prep):** `dependenciesInfo` disabled for F-Droid reproducibility, optional env-var release signing config, and manual `release.yml` workflow producing SHA-256 checksums.
+
+### Fixed
+- Nullable OkHttp `ResponseBody` handling in log streaming and CSV download.
+- Invalid IPv4 strings (e.g. `999.0.0.1`) rejected instead of falling through to CNAME validation.
+- Explicit percent-encoding for `+` and `@` in sharing member email path segments.
+
+### Verification
+- GitHub Actions run `52885696346` (`15f6e81`) passed `spotlessCheck`, `:app:lintDebug`, 52/52 JVM unit/MockWebServer tests, debug/test APK assembly, and 20/20 Android 15 emulator UI & Keystore tests using synthetic data.
+
+### Known open release gates
+- Live smoke tests against an approved disposable NextDNS account/profile.
+- Manual TalkBack, landscape, and real-device verification.
+- Final review of app name, package ID (`org.dnscompanion.app`), upstream preset commit pinning/licenses, offline release signing key, GitHub Release tag, and F-Droid submission.
