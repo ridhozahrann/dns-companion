@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -141,8 +142,8 @@ internal fun AnalyticsTab(
         item { ActiveProfileCard(profile, accountLabel, onSelectProfile) }
         item {
             DashboardSectionCard(contentPadding = 12.dp) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AnalyticsRange.entries.forEach { option ->
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(AnalyticsRange.entries) { option ->
                         FilterChip(
                             selected = range == option,
                             enabled = !loading,
@@ -470,11 +471,8 @@ internal fun LogsTab(
             )
         }
         item {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                LogStatus.entries.forEach { option ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(LogStatus.entries) { option ->
                     FilterChip(
                         selected = status == option,
                         enabled = canFilter,
@@ -491,8 +489,8 @@ internal fun LogsTab(
         }
         item {
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 FilledTonalButton(
                     onClick = { if (live) stopLive() else startLive() },
@@ -518,6 +516,18 @@ internal fun LogsTab(
                 OutlinedButton(onClick = { load(newQuery()) }, enabled = canFilter) {
                     Text(stringResource(R.string.logs_refresh))
                 }
+                TextButton(onClick = { exporter.launch("nextdns-logs.csv") }, enabled = !clearing && !exporting) {
+                    Text(stringResource(R.string.logs_export_csv))
+                }
+                if (profile.role.canEditConfiguration()) {
+                    TextButton(
+                        onClick = { showClear = true },
+                        enabled = !loading && !clearing && !exporting,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(stringResource(R.string.logs_clear))
+                    }
+                }
             }
         }
         if (live) {
@@ -533,27 +543,6 @@ internal fun LogsTab(
                     )
                 }
             }
-        }
-        item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { exporter.launch("nextdns-logs.csv") }, enabled = !clearing && !exporting) {
-                    Text(stringResource(R.string.logs_export_csv))
-                }
-                if (profile.role.canEditConfiguration()) {
-                    TextButton(
-                        onClick = { showClear = true },
-                        enabled = !loading && !clearing && !exporting,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) {
-                        Text(stringResource(R.string.logs_clear))
-                    }
-                }
-            }
-            Text(
-                stringResource(R.string.logs_export_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
         if (loading || clearing || exporting) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         val currentNotice = notice
@@ -598,6 +587,14 @@ internal fun LogsTab(
                     }
                 }
             }
+        }
+        item {
+            Text(
+                stringResource(R.string.logs_export_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 
