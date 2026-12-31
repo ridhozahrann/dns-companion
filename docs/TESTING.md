@@ -29,6 +29,18 @@ No live testing completed; this is the test specification.
 Only after implementation, use explicitly approved disposable profile(s) on a test account; test actual owner/editor/viewer with separate credentials where feasible. Establish baseline snapshot, run minimal read/write per endpoint, verify restore of supported settings. Never test profile delete/log clear on personal data. Record status/code and sanitized result; no live keys in CI.
 Trace every F01–F15 acceptance criterion in [FEATURES](FEATURES.md) to tests. Record API documentation date, test environment and known failures.
 
+### Manual smoke test on an Android phone
+
+1. Download and extract the `dns-companion-debug` artifact from the [latest Android checks run](https://github.com/ridhozahrann/dns-companion/actions/workflows/android.yml). Install the APK on a test phone. If that phone already has a build signed by a different key, use another test phone to preserve existing app data. Android requires a matching signer for app updates. [Android app signing](https://developer.android.com/studio/publish/app-signing)
+2. Enter a test NextDNS account key directly in **Add account**. Use two disposable profiles, for example `DC Smoke A` and `DC Smoke B`. Create them in the dashboard or via **Create profile** after connecting the test account. Keep keys out of messages, screenshots, reports, and CI. Compare the profile list and role in the app with the dashboard. [NextDNS account](https://my.nextdns.io/account)
+3. Select `DC Smoke A`, open **Profile details**, and tap **Refresh configuration**. Compare a setting with the dashboard. Switch to `DC Smoke B`, return to A, and check that the account label, profile name, and settings match each selected profile. Close and reopen the app to check restoration.
+4. On A and as the owner, use **Snapshots & backup → Save snapshot**. Add `example.org` to **Denylist**. Refresh the dashboard and app and verify that both show exactly one entry. Try adding it again and check that no second entry appears. Remove the test entry and confirm both views return to their starting state.
+5. On A, open **Presets**. Check the source revision and license links, preview one preset, and dismiss the preview. Refresh the profile to confirm its configuration is unchanged. To verify writes, apply one reversible boolean change on A, verify it in the dashboard, and restore its original value.
+6. If a second test account is available, invite it as a viewer to a disposable profile. Check that it can read the profile and that owner-only actions are unavailable. Leave the shared profile from the viewer account, then check that the owner can still open it. Delete only explicitly designated test profiles after completing measurements.
+7. On the phone, repeat profile selection, one details screen, and a delete/leave review in landscape with a larger system font and TalkBack. Check that labels, roles, headings, and consequences are announced in order and buttons stay reachable. Back out of the destructive review.
+
+Record the build or Actions run, Android version, role, step, and expected/observed outcome. Use synthetic profile labels and redact account data from diagnostic material. This checklist does not require Android Private DNS settings changes.
+
 ## Foundation verification
 
 The host-side smoke test uses MockWebServer on loopback to serve an empty profiles list from a synthetic fixture. The Compose device test covers Welcome → About → Back. Device coverage includes TalkBack, 200% font size, landscape, and dark mode once an emulator or device is available.
@@ -106,6 +118,7 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Unit tests cover `PresetCodec` round-trip, future schema rejection, secret-key scrubbing, `PresetPlanner.preview` skipping retired fields (`security.googleSafeBrowsing`) and missing catalog IDs with reasons, and `BulkEditCoordinator.execute` reporting `VERIFIED`, `FAILED`, and `SKIPPED` (viewer) independently across targets.
 - An emulator UI test verifies `PresetsDialog` renders curated preset metadata and surfaces skipped reasons after preview.
 - Local Gradle execution was skipped per user preference; CI verification runs on GitHub Actions upon pushing Phase 4.
+- Provenance tests require full source commits and matching pinned guide and license URLs. They verify attribution round-trips through JSON and older schema v1 presets still read without the new optional metadata.
 
 ## Phase 5 observability and sharing checks (F08, F09, F14)
 

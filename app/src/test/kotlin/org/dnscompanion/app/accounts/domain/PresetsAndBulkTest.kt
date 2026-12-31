@@ -23,7 +23,7 @@ class PresetsAndBulkTest {
         val manifest = CuratedPresets.all().first()
         val json = PresetCodec.exportJson(manifest)
         val imported = PresetCodec.importJson(json)
-        assertEquals(manifest.id, imported.manifest.id)
+        assertEquals(manifest, imported.manifest)
         assertTrue(imported.strippedSecretKeys.isEmpty())
 
         val future = json.replace("\"schemaVersion\":1", "\"schemaVersion\":99")
@@ -39,6 +39,23 @@ class PresetsAndBulkTest {
         val withSecret = json.replace("\"schemaVersion\":1,", "\"schemaVersion\":1,\"apiKey\":\"fake\",")
         val scrubbed = PresetCodec.importJson(withSecret)
         assertEquals(listOf("apiKey"), scrubbed.strippedSecretKeys)
+    }
+
+    @Test
+    fun curatedPresetExportsKeepPinnedAttributionAndAcceptEarlierV1Files() {
+        val presets = CuratedPresets.all()
+        assertEquals(setOf("GPL-3.0", "CC-BY-4.0"), presets.map { it.source.license }.toSet())
+        presets.forEach { preset ->
+            val source = preset.source
+            val commit = requireNotNull(source.commit)
+            assertTrue(Regex("[0-9a-f]{40}").matches(commit))
+            assertTrue(requireNotNull(source.url).endsWith("/$commit/README.md"))
+            assertTrue(requireNotNull(source.licenseUrl).endsWith("/$commit/LICENSE"))
+            assertTrue(!source.author.isNullOrBlank() && !source.modifications.isNullOrBlank())
+            assertEquals(source, PresetCodec.importJson(PresetCodec.exportJson(preset)).manifest.source)
+        }
+        val legacy = """{"schemaVersion":1,"id":"legacy","revision":"1","title":"Legacy","source":{"kind":"custom"}}"""
+        assertEquals(PresetSource(kind = "custom"), PresetCodec.importJson(legacy).manifest.source)
     }
 
     @Test

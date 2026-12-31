@@ -21,6 +21,8 @@ From the active profile, **Private DNS setup** opens the manual Android Private 
 | Logs | Search/status/device filter and paged entries; foreground live mode | details, allow/deny review, export/clear |
 | More | Profiles, Sharing, Presets, Backups, Compare, Bulk, Setup, Accounts, App settings, About | each tool's workflow |
 
+The table describes the target navigation. The current app starts in Accounts, opens profile tools from Profile details, and uses dialogs for flows such as presets, logs, and sharing. It uses a Material 3 theme with dynamic color and light/dark fallback palettes. The five-tab navigation remains a design item for a later iteration.
+
 ## Required screen anatomy
 Settings rows: label, concise effect, switch/current value, inline pending/error state. High-risk actions show review sheet or full-screen diff. Preset cards show title/source/version/variant and skipped fields, not decorative badges. Logs detail shows only available fields; user can select domain rule after warning. Analytics charts label units and period; no fabricated metrics or zero for missing data.
 Compare: changed-only toggle, side-by-side values where space permits, stacked values on compact phone; explicit selection for copy. Bulk: targets with account+profile+role, planned operation, skipped reason; progress and final summary. Backup import: file picker, validate, preview, target, apply. Setup: resolver values, copy, open OS settings where compatible, fallback manual instructions; do not claim connection.

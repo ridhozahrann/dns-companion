@@ -5,6 +5,8 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+- Pin bundled preset references to the verified upstream guide and license revisions. Show attribution in the picker and keep it in exported presets.
+
 ## [0.1.0] - 2026-12-31
 
 ### Added

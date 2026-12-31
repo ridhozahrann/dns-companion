@@ -206,8 +206,9 @@
     <string name="presets_title">Presets</string>
     <string name="presets_import">Import JSON</string>
     <string name="presets_export">Export JSON</string>
-    <string name="presets_variant">Variant: %1$s</string>
-    <string name="presets_source">Source: %1$s</string>
+    <string name="presets_variant_revision">Variant: %1$s · Revision %2$s</string>
+    <string name="presets_source_revision">Source: %1$s · %2$s</string>
+    <string name="presets_license">Upstream license: %1$s</string>
     <string name="presets_planned_count">%1$d planned changes</string>
     <string name="presets_skipped_heading">Skipped (%1$d)</string>
     <string name="presets_apply_confirm">Apply selected</string>

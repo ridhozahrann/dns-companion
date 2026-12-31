@@ -25,6 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
@@ -114,9 +120,19 @@ internal fun PresetsDialog(
                 presets.forEach { preset ->
                     Column(Modifier.fillMaxWidth()) {
                         Text(preset.title, style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.presets_variant, preset.variant), style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            stringResource(R.string.presets_variant_revision, preset.variant, preset.revision),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        val source = preset.source
+                        if (source.author != null && source.commit != null) {
+                            PresetLink(
+                                stringResource(R.string.presets_source_revision, source.author, source.commit.take(8)),
+                                source.url,
+                            )
+                        }
                         preset.source.license?.let { license ->
-                            Text(stringResource(R.string.presets_source, license), style = MaterialTheme.typography.bodySmall)
+                            PresetLink(stringResource(R.string.presets_license, license), source.licenseUrl)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(
@@ -230,6 +246,24 @@ internal fun PresetsDialog(
             }
         },
     )
+}
+
+@Composable
+private fun PresetLink(
+    label: String,
+    url: String?,
+) {
+    val color = MaterialTheme.colorScheme.primary
+    val text =
+        buildAnnotatedString {
+            if (url == null) {
+                append(label)
+            } else {
+                val styles = TextLinkStyles(style = SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+                withLink(LinkAnnotation.Url(url, styles)) { append(label) }
+            }
+        }
+    Text(text, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

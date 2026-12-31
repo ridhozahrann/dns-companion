@@ -9,6 +9,9 @@ data class PresetSource(
     val url: String? = null,
     val commit: String? = null,
     val license: String? = null,
+    val author: String? = null,
+    val licenseUrl: String? = null,
+    val modifications: String? = null,
 )
 
 enum class PresetRisk { NORMAL, HIGH }
@@ -406,21 +409,51 @@ object PresetPlanner {
 }
 
 object CuratedPresets {
+    private const val REVISION = "2026.12.2"
+    private const val MODIFICATIONS = "Adapted to a small set of NextDNS API settings; the full guide and its assets are omitted."
+
+    private val yokoffingSource =
+        reference(
+            "yokoffing/NextDNS-Config",
+            "2088ee90f3cea934bc81b842acb662f716fd099a",
+            "yokoffing",
+            "GPL-3.0",
+        )
+    private val khanhSource =
+        reference(
+            "khanh0209q/NextDNS-Config-Set-And-Forget",
+            "239e7019fc1b5b75314b50b8bfc95d024dca2815",
+            "khanh0209q",
+            "CC-BY-4.0",
+        )
+
+    private fun reference(
+        repository: String,
+        commit: String,
+        author: String,
+        license: String,
+    ): PresetSource {
+        val revisionUrl = "https://github.com/$repository/blob/$commit"
+        return PresetSource(
+            kind = "curated-reference",
+            url = "$revisionUrl/README.md",
+            commit = commit,
+            license = license,
+            author = author,
+            licenseUrl = "$revisionUrl/LICENSE",
+            modifications = MODIFICATIONS,
+        )
+    }
+
     fun all(): List<PresetManifest> = listOf(yokoffingBalanced(), khanhHome(), khanhOffice())
 
     private fun yokoffingBalanced(): PresetManifest =
         PresetManifest(
             id = "yokoffing-balanced-reference",
-            revision = "2026.12.1",
+            revision = REVISION,
             title = "Balanced Privacy & Security (Yokoffing-inspired reference)",
             variant = "balanced",
-            source =
-                PresetSource(
-                    kind = "curated-reference",
-                    url = "https://github.com/yokoffing/NextDNS-Config",
-                    commit = "reference-unpinned-verify-license",
-                    license = "Verify upstream license before redistribution",
-                ),
+            source = yokoffingSource,
             operations =
                 listOf(
                     PresetOperation.SetBoolean("security.threatIntelligenceFeeds", true),
@@ -440,16 +473,10 @@ object CuratedPresets {
     private fun khanhHome(): PresetManifest =
         PresetManifest(
             id = "khanh-home-reference",
-            revision = "2026.12.1",
+            revision = REVISION,
             title = "Home Protection (Khanh-inspired reference)",
             variant = "home",
-            source =
-                PresetSource(
-                    kind = "curated-reference",
-                    url = "https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget",
-                    commit = "reference-unpinned",
-                    license = "CC BY 4.0 reported by upstream",
-                ),
+            source = khanhSource,
             operations =
                 listOf(
                     PresetOperation.SetBoolean("security.threatIntelligenceFeeds", true),
@@ -465,16 +492,10 @@ object CuratedPresets {
     private fun khanhOffice(): PresetManifest =
         PresetManifest(
             id = "khanh-office-reference",
-            revision = "2026.12.1",
+            revision = REVISION,
             title = "Office Compatibility (Khanh-inspired reference)",
             variant = "office",
-            source =
-                PresetSource(
-                    kind = "curated-reference",
-                    url = "https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget",
-                    commit = "reference-unpinned",
-                    license = "CC BY 4.0 reported by upstream",
-                ),
+            source = khanhSource,
             operations =
                 listOf(
                     PresetOperation.SetBoolean("security.threatIntelligenceFeeds", true),

@@ -3,10 +3,18 @@
 ## Approved scope
 Optional curated community presets (Yokoffing and Khanh), variants, custom presets, JSON import/export, preview and selective application, version checks and rollback. No community marketplace or automatic scheduled application.
 
-Sources:
-- https://github.com/yokoffing/NextDNS-Config — security/privacy guidance emphasizing useful filtering without excessive breakage.
-- https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget — home/office guidance with different recommendations by use case; CC BY 4.0 reported by repository.
-Neither source is a guaranteed machine-readable NextDNS API contract. Create independently structured manifests, pin upstream commit IDs, verify licenses for copied/adapted content, give credit and indicate modifications. Yokoffing license must be verified before redistributing derived content; do not assume it. Do not automatically scrape a changing README. Do not claim endorsement or guaranteed zero breakage.
+## Bundled attribution
+
+Preset revision `2026.12.2` records the source revision, its author, and its license. The pinned license files were reviewed on 2026-12-31.
+
+| Bundled variants | Upstream author and guide | License at pinned revision |
+|---|---|---|
+| Balanced Privacy & Security | [yokoffing, NextDNS-Config, `2088ee90`](https://github.com/yokoffing/NextDNS-Config/blob/2088ee90f3cea934bc81b842acb662f716fd099a/README.md) | [GNU GPL v3.0 at `2088ee90`](https://github.com/yokoffing/NextDNS-Config/blob/2088ee90f3cea934bc81b842acb662f716fd099a/LICENSE) |
+| Home Protection and Office Compatibility | [khanh0209q, NextDNS-Config-Set-And-Forget, `239e7019`](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget/blob/239e7019fc1b5b75314b50b8bfc95d024dca2815/README.md) | [CC BY 4.0 at `239e7019`](https://github.com/khanh0209q/NextDNS-Config-Set-And-Forget/blob/239e7019fc1b5b75314b50b8bfc95d024dca2815/LICENSE) · [Creative Commons license](https://creativecommons.org/licenses/by/4.0/) |
+
+DNS Companion adapts a small selection of API settings into its own manifest format. The original guides and assets are omitted. These entries credit their sources without implying author approval. They represent selected settings from the reference guides. The API, catalog, and retired-field checks still run at preview and apply. This revision changes the provenance metadata of the bundled entries. The operation lists retain their previous values.
+
+The preset picker links to the pinned guide and license. Schema v1 exports retain `author`, `licenseUrl`, and `modifications` alongside the existing `url`, `commit`, and `license` fields. These additions are optional so existing custom and exported v1 manifests still import. Source URLs from imported manifests remain untrusted metadata and are never fetched by the app.
 
 ## Manifest (illustrative custom synthetic example; NOT upstream preset)
 ```json
@@ -26,7 +34,7 @@ Neither source is a guaranteed machine-readable NextDNS API contract. Create ind
 Operations allowlisted: set supported field, add/remove selected catalog/domain, replace selection only explicit, add/delete rewrite only deliberate; schema validates fields, types, limits and conflicts. Unspecified fields remain unchanged, never fill defaults. Membership, profile deletion/rename, log clearing, IP update token and credentials excluded. Logging location/recreation changes promoted to high-risk. Never fetch arbitrary source URL from imported manifest; provenance shown as text.
 
 ## Mapping procedure
-For each source revision make a table: original recommendation (paraphrase), exact API path/field/catalog ID, variant, action vs skip, risk, verification status. Yokoffing retired fields (Google Safe Browsing, legacy DGA/IDN/typosquatting) cannot be applied as live toggles; manual TLD goes to denylist. Khanh split recommendations must become explicit variants, not one global state. Verify IDs with official catalogs, resolve ambiguous or unavailable values by skipping with reason. Source revisions, complete mapped manifests and licenses are implementation deliverables; not claimed complete in this spec.
+For scope changes, record the recommendation in your own words, its exact API path or catalog ID, its variant, and why it is applied or skipped. Yokoffing retired fields (Google Safe Browsing, legacy DGA/IDN/typosquatting) are shown as skipped by preview validation. Manual TLD blocking uses the denylist. Keep Khanh Home and Office distinct. Verify IDs against current official catalogs. Skip ambiguous or unavailable values with a reason. Review licenses again before pinning newer revisions or expanding the selected settings.
 
 ## Update and apply
 Use HTTPS project-owned release manifest with known origin, checksum per version; consider signed manifest and pinned public key design before release. Download via separate no-auth client, validate before display. No automatic code/config execution; show new version, changelog, attribution and user consent. Local stored custom revisions unaffected.

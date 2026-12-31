@@ -43,6 +43,9 @@ internal object PresetCodec {
                         url = manifest.source.url,
                         commit = manifest.source.commit,
                         license = manifest.source.license,
+                        author = manifest.source.author,
+                        licenseUrl = manifest.source.licenseUrl,
+                        modifications = manifest.source.modifications,
                     ),
                 operations = manifest.operations.map { it.toDto() },
             )
@@ -85,7 +88,16 @@ internal object PresetCodec {
                 revision = dto.revision,
                 title = dto.title,
                 variant = dto.variant,
-                source = PresetSource(dto.source.kind, dto.source.url, dto.source.commit, dto.source.license),
+                source =
+                    PresetSource(
+                        kind = dto.source.kind,
+                        url = dto.source.url,
+                        commit = dto.source.commit,
+                        license = dto.source.license,
+                        author = dto.source.author,
+                        licenseUrl = dto.source.licenseUrl,
+                        modifications = dto.source.modifications,
+                    ),
                 operations = operations,
             )
         return PresetImportResult(manifest = manifest, strippedSecretKeys = stripped.distinct())
@@ -169,6 +181,9 @@ private data class PresetSourceDto(
     val url: String? = null,
     val commit: String? = null,
     val license: String? = null,
+    val author: String? = null,
+    val licenseUrl: String? = null,
+    val modifications: String? = null,
 )
 
 @Serializable
