@@ -37,6 +37,7 @@ import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationScheduleValidator
+import org.dnscompanion.app.accounts.domain.RewriteEditOutcome
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
 import java.time.Clock
 import java.util.UUID
@@ -158,6 +159,19 @@ internal interface ProfilesApi {
         credential: AccountCredential,
         kind: DomainListKind,
         entries: List<ProfileRule>,
+    )
+
+    suspend fun addRewrite(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        name: String,
+        content: String,
+    ): String?
+
+    suspend fun removeRewrite(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        rewriteId: String,
     )
 
     suspend fun createProfile(
@@ -501,6 +515,57 @@ internal class AccountsRepository(
             DomainListKind.ALLOWLIST -> configuration.allowlist
             DomainListKind.DENYLIST -> configuration.denylist
         }
+
+    override suspend fun addRewrite(
+        scope: ProfileScope,
+        name: String,
+        content: String,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.addRewrite(scope, credential, name, content) },
+            verify = { configuration ->
+                configuration.rewrites?.any { it.name == name && it.answer.equals(content, ignoreCase = true) } == true
+            },
+        )
+
+    override suspend fun removeRewrite(
+        scope: ProfileScope,
+        rewriteId: String,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.removeRewrite(scope, credential, rewriteId) },
+            verify = { configuration ->
+                val observed = configuration.rewrites
+                observed != null && observed.none { it.id == rewriteId }
+            },
+        )
+
+    override suspend fun replaceRewrite(
+        scope: ProfileScope,
+        oldRewriteId: String,
+        name: String,
+        content: String,
+    ): RewriteEditOutcome {
+        val addResult = addRewrite(scope, name, content)
+        return try {
+            val removeResult = removeRewrite(scope, oldRewriteId)
+            RewriteEditOutcome(
+                added = true,
+                removedOld = true,
+                details = removeResult.details ?: addResult.details,
+                verified = addResult.verified && removeResult.verified,
+            )
+        } catch (_: AccountFailure) {
+            RewriteEditOutcome(
+                added = true,
+                removedOld = false,
+                details = addResult.details,
+                verified = false,
+            )
+        }
+    }
 
     private fun catalogSelection(
         configuration: ProfileConfiguration,

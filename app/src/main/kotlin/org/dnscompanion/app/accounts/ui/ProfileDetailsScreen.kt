@@ -47,6 +47,7 @@ import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileSetting
@@ -86,6 +87,9 @@ internal fun ProfileDetailsScreen(
     onToggleDomainRule: ((DomainListKind, String, Boolean) -> Unit)? = null,
     onRemoveDomainRule: ((DomainListKind, String) -> Unit)? = null,
     onReplaceDomainList: ((DomainListKind, List<ProfileRule>) -> Unit)? = null,
+    onAddRewrite: ((List<ProfileRewrite>, String, String) -> Unit)? = null,
+    onReplaceRewrite: ((List<ProfileRewrite>, String, String, String) -> Unit)? = null,
+    onRemoveRewrite: ((String) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
@@ -95,6 +99,8 @@ internal fun ProfileDetailsScreen(
     var denylistSearch by remember(profile.scope) { mutableStateOf("") }
     var addDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
     var replaceDomainKind by remember { mutableStateOf<DomainListKind?>(null) }
+    var showAddRewrite by remember { mutableStateOf(false) }
+    var editingRewrite by remember { mutableStateOf<ProfileRewrite?>(null) }
     val isBusy = pendingSetting != null || busyAction
     val ready = state as? ProfileDetailsState.Ready
     val configuration = ready?.details?.configuration
@@ -205,10 +211,37 @@ internal fun ProfileDetailsScreen(
                 onToggleDomainRule = onToggleDomainRule,
                 onRemoveDomainRule = onRemoveDomainRule,
                 canEditDomains = onAddDomainRule != null && onReplaceDomainList != null,
+                onOpenAddRewrite = { showAddRewrite = true },
+                onOpenEditRewrite = { editingRewrite = it },
+                onRemoveRewrite = onRemoveRewrite,
+                canEditRewrites = onAddRewrite != null && onReplaceRewrite != null && onRemoveRewrite != null,
             ) { section ->
                 expanded = if (section in expanded) expanded - section else expanded + section
             }
         }
+    }
+    if ((showAddRewrite || editingRewrite != null) && configuration != null) {
+        val currentRewrites = configuration.rewrites.orEmpty()
+        val currentEditing = editingRewrite
+        RewriteDialog(
+            existing = currentRewrites,
+            editing = currentEditing,
+            busy = isBusy,
+            onConfirm = { rewriteName, rewriteContent ->
+                showAddRewrite = false
+                editingRewrite = null
+                val oldId = currentEditing?.id
+                if (oldId != null && onReplaceRewrite != null) {
+                    onReplaceRewrite(currentRewrites, oldId, rewriteName, rewriteContent)
+                } else {
+                    onAddRewrite?.invoke(currentRewrites, rewriteName, rewriteContent)
+                }
+            },
+            onDismiss = {
+                showAddRewrite = false
+                editingRewrite = null
+            },
+        )
     }
     val activeAddDomain = addDomainKind
     if (activeAddDomain != null && configuration != null && onAddDomainRule != null) {
@@ -322,6 +355,10 @@ private fun LazyListScope.configurationSections(
     onToggleDomainRule: ((DomainListKind, String, Boolean) -> Unit)?,
     onRemoveDomainRule: ((DomainListKind, String) -> Unit)?,
     canEditDomains: Boolean,
+    onOpenAddRewrite: () -> Unit,
+    onOpenEditRewrite: (ProfileRewrite) -> Unit,
+    onRemoveRewrite: ((String) -> Unit)?,
+    canEditRewrites: Boolean,
     onToggle: (Int) -> Unit,
 ) {
     ProfileGroup.entries.forEach { group ->
@@ -471,16 +508,14 @@ private fun LazyListScope.configurationSections(
         )
     }
     section(R.string.config_rewrites, R.string.config_rewrites in expanded, onToggle) {
-        val rewrites = config.rewrites
-        when {
-            rewrites == null -> emptyRow(R.string.configuration_unavailable)
-            rewrites.isEmpty() -> emptyRow(R.string.config_no_entries)
-            else ->
-                items(rewrites) { rewrite ->
-                    val answer = rewrite.type?.let { stringResource(R.string.config_rewrite_answer, it, rewrite.answer) }
-                    ValueRow(rewrite.name, answer ?: rewrite.answer)
-                }
-        }
+        rewritesSection(
+            rewrites = config.rewrites,
+            editable = profileRole.canEditConfiguration() && canEditRewrites,
+            isBusy = isBusy,
+            onOpenAdd = onOpenAddRewrite,
+            onOpenEdit = onOpenEditRewrite,
+            onRemove = onRemoveRewrite,
+        )
     }
 }
 

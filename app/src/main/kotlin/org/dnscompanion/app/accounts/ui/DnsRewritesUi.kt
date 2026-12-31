@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.dnscompanion.app.accounts.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import org.dnscompanion.app.R
+import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.ProfileRewrite
+import org.dnscompanion.app.accounts.domain.RewriteValidator
+
+internal fun LazyListScope.rewritesSection(
+    rewrites: List<ProfileRewrite>?,
+    editable: Boolean,
+    isBusy: Boolean,
+    onOpenAdd: () -> Unit,
+    onOpenEdit: (ProfileRewrite) -> Unit,
+    onRemove: ((String) -> Unit)?,
+) {
+    if (rewrites != null) {
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    stringResource(R.string.config_rewrite_limit_count, rewrites.size),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (editable) {
+                    TextButton(onClick = onOpenAdd, enabled = !isBusy) {
+                        Text(stringResource(R.string.config_rewrite_add))
+                    }
+                }
+            }
+        }
+    }
+    when {
+        rewrites == null ->
+            item {
+                Text(stringResource(R.string.configuration_unavailable), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+        rewrites.isEmpty() ->
+            item {
+                Text(stringResource(R.string.config_no_entries), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+        else ->
+            items(rewrites) { rewrite ->
+                val answer =
+                    if (rewrite.type != null) {
+                        stringResource(R.string.config_rewrite_answer, rewrite.type, rewrite.answer)
+                    } else {
+                        rewrite.answer
+                    }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(rewrite.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(answer, style = MaterialTheme.typography.bodyMedium)
+                    val id = rewrite.id
+                    if (editable && id != null && onRemove != null) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { onOpenEdit(rewrite) }, enabled = !isBusy) {
+                                Text(stringResource(R.string.config_rewrite_edit))
+                            }
+                            TextButton(onClick = { onRemove(id) }, enabled = !isBusy) {
+                                Text(stringResource(R.string.config_privacy_remove))
+                            }
+                        }
+                    }
+                }
+            }
+    }
+}
+
+@Composable
+internal fun RewriteDialog(
+    existing: List<ProfileRewrite>,
+    editing: ProfileRewrite?,
+    busy: Boolean,
+    onConfirm: (name: String, content: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(editing) { mutableStateOf(editing?.name.orEmpty()) }
+    var content by remember(editing) { mutableStateOf(editing?.answer.orEmpty()) }
+    var errorRes by remember(editing) { mutableStateOf<Int?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(stringResource(if (editing == null) R.string.config_rewrite_add else R.string.config_rewrite_edit_title))
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (editing != null) {
+                    Text(stringResource(R.string.config_rewrite_non_atomic), style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = {
+                        name = it
+                        errorRes = null
+                    },
+                    label = { Text(stringResource(R.string.config_rewrite_name)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = {
+                        content = it
+                        errorRes = null
+                    },
+                    label = { Text(stringResource(R.string.config_rewrite_content)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val err = errorRes
+                if (err != null) {
+                    Text(stringResource(err), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    try {
+                        val candidate = RewriteValidator.validate(name, content)
+                        RewriteValidator.checkConflict(existing, candidate, replacingId = editing?.id)
+                        onConfirm(candidate.name, candidate.content)
+                    } catch (failure: AccountFailure) {
+                        errorRes =
+                            if (failure.error == AccountError.DUPLICATE_ENTRY) {
+                                R.string.config_rewrite_duplicate
+                            } else {
+                                R.string.config_rewrite_invalid
+                            }
+                    }
+                },
+                enabled = !busy,
+            ) {
+                Text(
+                    stringResource(
+                        if (editing == null) R.string.config_rewrite_confirm_add else R.string.config_rewrite_confirm_edit,
+                    ),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
+}

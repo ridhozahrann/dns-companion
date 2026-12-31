@@ -19,6 +19,7 @@ import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
@@ -246,6 +247,26 @@ class AccountsRepositoryTest {
             assertEquals(replacement, api.allowlist)
         }
 
+    @Test
+    fun rewriteReplaceReportsPartialFailureWhenDeleteFailsAfterAdd() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            api.rewrites += ProfileRewrite("printer.example", "A", "192.0.2.10", id = "rw-old")
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val scope = ProfileScope(id, ProfileId("rewrite-profile"))
+            api.profiles = listOf(ProfileRef(scope, "Home", ProfileRole.OWNER))
+            repository.selectProfile(scope)
+
+            api.failNextRewriteDelete = true
+            val partial = repository.replaceRewrite(scope, "rw-old", "printer.example", "192.0.2.20")
+            assertTrue(partial.added)
+            assertFalse(partial.removedOld)
+            assertFalse(partial.verified)
+            assertEquals(2, api.rewrites.size)
+        }
+
     private suspend fun rejected(action: suspend () -> Unit): AccountError =
         try {
             action()
@@ -334,6 +355,8 @@ class AccountsRepositoryTest {
         val parentalCategories = mutableListOf<ProfileRule>()
         val allowlist = mutableListOf<ProfileRule>()
         val denylist = mutableListOf<ProfileRule>()
+        val rewrites = mutableListOf<ProfileRewrite>()
+        var failNextRewriteDelete = false
         var recreation: RecreationSchedule? = null
         var catalogEntries = emptyList<CatalogEntry>()
         var disconnectAfterWrite = false
@@ -361,6 +384,7 @@ class AccountsRepositoryTest {
                 recreation = recreation,
                 allowlist = allowlist.toList(),
                 denylist = denylist.toList(),
+                rewrites = rewrites.toList(),
             )
         }
 
@@ -532,6 +556,33 @@ class AccountsRepositoryTest {
             target.clear()
             target.addAll(entries)
             written("domain-replace")
+        }
+
+        override suspend fun addRewrite(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            name: String,
+            content: String,
+        ): String {
+            check(scope.accountId == credential.accountId)
+            val id = "rw-${rewrites.size + 1}"
+            rewrites += ProfileRewrite(name, "A", content, id = id)
+            written("rewrite-add")
+            return id
+        }
+
+        override suspend fun removeRewrite(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            rewriteId: String,
+        ) {
+            check(scope.accountId == credential.accountId)
+            if (failNextRewriteDelete) {
+                failNextRewriteDelete = false
+                throw AccountFailure(AccountError.FORBIDDEN)
+            }
+            rewrites.removeAll { it.id == rewriteId }
+            written("rewrite-remove")
         }
 
         override suspend fun createProfile(

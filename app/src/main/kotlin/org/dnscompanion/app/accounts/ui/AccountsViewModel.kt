@@ -21,6 +21,7 @@ import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectAccount
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
+import org.dnscompanion.app.accounts.domain.ManageDnsRewrites
 import org.dnscompanion.app.accounts.domain.ManageDomainLists
 import org.dnscompanion.app.accounts.domain.ManageParentalCatalog
 import org.dnscompanion.app.accounts.domain.ManagePrivacyCatalog
@@ -33,6 +34,7 @@ import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
@@ -129,6 +131,7 @@ class AccountsViewModel(
     private val manageParentalCatalog = ManageParentalCatalog(repository)
     private val updateRecreation = UpdateRecreationSchedule(repository)
     private val manageDomainLists = ManageDomainLists(repository)
+    private val manageDnsRewrites = ManageDnsRewrites(repository)
     private val manageProfiles = ManageProfiles(repository)
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
@@ -254,6 +257,48 @@ class AccountsViewModel(
         kind: DomainListKind,
         entries: List<ProfileRule>,
     ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageDomainLists.replaceAll(scope, kind, entries) }
+
+    internal suspend fun addRewrite(
+        scope: ProfileScope,
+        existing: List<ProfileRewrite>,
+        name: String,
+        content: String,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageDnsRewrites.add(scope, existing, name, content) }
+
+    internal suspend fun removeRewrite(
+        scope: ProfileScope,
+        rewriteId: String,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageDnsRewrites.remove(scope, rewriteId) }
+
+    internal suspend fun replaceRewrite(
+        scope: ProfileScope,
+        existing: List<ProfileRewrite>,
+        oldRewriteId: String,
+        name: String,
+        content: String,
+    ): SettingUpdateOutcome =
+        try {
+            requireSelectedProfile(scope)
+            val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+            if (!selected.role.canEditConfiguration()) {
+                SettingUpdateOutcome.Failed(AccountError.FORBIDDEN)
+            } else {
+                val outcome = manageDnsRewrites.replace(scope, existing, oldRewriteId, name, content)
+                requireSelectedProfile(scope)
+                val details = outcome.details
+                when {
+                    outcome.added && !outcome.removedOld && details != null ->
+                        SettingUpdateOutcome.Updated(details, verified = false)
+                    details != null -> SettingUpdateOutcome.Updated(details, outcome.verified)
+                    else -> SettingUpdateOutcome.Unverified
+                }
+            }
+        } catch (failure: AccountFailure) {
+            if (failure.error == AccountError.FORBIDDEN || failure.error == AccountError.PROFILE_UNAVAILABLE) {
+                refreshProfiles()
+            }
+            SettingUpdateOutcome.Failed(failure.error)
+        }
 
     private suspend fun executeSettingUpdate(
         scope: ProfileScope,

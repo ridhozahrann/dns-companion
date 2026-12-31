@@ -136,6 +136,17 @@
     <string name="config_domain_confirm_replace">Apply list replacement</string>
     <string name="config_domain_confirm_clear">Clear entire list</string>
     <string name="config_domain_limit_count">%1$d / 5,000 entries</string>
+    <string name="config_rewrite_limit_count">%1$d / 500 rewrites</string>
+    <string name="config_rewrite_add">Add rewrite</string>
+    <string name="config_rewrite_edit">Edit</string>
+    <string name="config_rewrite_edit_title">Edit DNS rewrite</string>
+    <string name="config_rewrite_name">Hostname</string>
+    <string name="config_rewrite_content">Answer (IPv4, IPv6, or CNAME hostname)</string>
+    <string name="config_rewrite_non_atomic">Editing a rewrite adds the new entry first and then deletes the old one. If the second step fails, both entries may remain.</string>
+    <string name="config_rewrite_invalid">Enter a valid hostname and IPv4, IPv6, or CNAME target without conflicts.</string>
+    <string name="config_rewrite_duplicate">A rewrite with this hostname and answer already exists.</string>
+    <string name="config_rewrite_confirm_add">Add</string>
+    <string name="config_rewrite_confirm_edit">Replace rewrite</string>
     <string name="config_security">Security</string>
     <string name="config_privacy">Privacy</string>
     <string name="config_parental">Parental controls</string>

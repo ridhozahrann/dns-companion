@@ -193,7 +193,7 @@ internal fun readConfiguration(
         logLocation = settings?.section("logs")?.get("location")?.let { apiJson.decodeFromJsonElement<String?>(it) },
         allowlist = dto.allowlist?.map { ProfileRule(it.id, it.active) },
         denylist = dto.denylist?.map { ProfileRule(it.id, it.active) },
-        rewrites = dto.rewrites?.map { ProfileRewrite(it.name, it.type, it.content) },
+        rewrites = dto.rewrites?.map { ProfileRewrite(it.name, it.type, it.content, it.id) },
     )
 }
 
@@ -251,6 +251,7 @@ private data class RuleDto(
 
 @Serializable
 private data class RewriteDto(
+    val id: String? = null,
     val name: String,
     val type: String? = null,
     val content: String,

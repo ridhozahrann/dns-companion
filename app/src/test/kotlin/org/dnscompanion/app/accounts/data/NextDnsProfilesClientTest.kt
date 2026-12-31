@@ -233,6 +233,26 @@ class NextDnsProfilesClientTest {
         }
 
     @Test
+    fun handlesDnsRewriteAddAndDelete() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("office/a"))
+            enqueue("""{"data":{"id":"rw-123"}}""")
+            enqueue("", 204)
+
+            assertEquals("rw-123", client.addRewrite(scope, second, "printer.example", "192.0.2.10"))
+            client.removeRewrite(scope, second, "rw-123")
+
+            val requests = List(2) { server.takeRequest() }
+            assertEquals(listOf("POST", "DELETE"), requests.map { it.method })
+            assertEquals(
+                listOf("/profiles/office%2Fa/rewrites", "/profiles/office%2Fa/rewrites/rw-123"),
+                requests.map { it.path },
+            )
+            assertEquals("""{"name":"printer.example","content":"192.0.2.10"}""", requests[0].body.readUtf8())
+            assertEquals(0L, requests[1].bodySize)
+        }
+
+    @Test
     fun readsEncodedProfileWithTheMatchingKeyAndOnlyMapsSupportedData() =
         runTest {
             val scope = ProfileScope(second.accountId, ProfileId("office/a?b"))

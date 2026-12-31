@@ -36,11 +36,13 @@ import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
+import org.dnscompanion.app.accounts.domain.RewriteEditOutcome
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -508,6 +510,30 @@ class AccountsViewModelTest {
             entries: List<ProfileRule>,
         ): SettingUpdateResult {
             domainWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun addRewrite(
+            scope: ProfileScope,
+            name: String,
+            content: String,
+        ): SettingUpdateResult {
+            error("Not exercised")
+        }
+
+        override suspend fun removeRewrite(
+            scope: ProfileScope,
+            rewriteId: String,
+        ): SettingUpdateResult {
+            error("Not exercised")
+        }
+
+        override suspend fun replaceRewrite(
+            scope: ProfileScope,
+            oldRewriteId: String,
+            name: String,
+            content: String,
+        ): RewriteEditOutcome {
             error("Not exercised")
         }
 

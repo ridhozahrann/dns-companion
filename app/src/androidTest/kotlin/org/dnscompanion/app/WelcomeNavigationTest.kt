@@ -28,6 +28,7 @@ import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
@@ -41,6 +42,7 @@ import org.dnscompanion.app.accounts.ui.ProfileDialog
 import org.dnscompanion.app.accounts.ui.RecreationScheduleDialog
 import org.dnscompanion.app.accounts.ui.RemoveAccountDialog
 import org.dnscompanion.app.accounts.ui.ReplaceDomainListDialog
+import org.dnscompanion.app.accounts.ui.RewriteDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -285,5 +287,25 @@ class WelcomeNavigationTest {
         compose.runOnIdle {
             assertEquals(listOf(emptyList<ProfileRule>()), replaced)
         }
+    }
+
+    @Test
+    fun rewriteEditDialogExplainsNonAtomicReplacement() {
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    RewriteDialog(
+                        existing = listOf(ProfileRewrite("printer.example", "A", "192.0.2.10", id = "rw-1")),
+                        editing = ProfileRewrite("printer.example", "A", "192.0.2.10", id = "rw-1"),
+                        busy = false,
+                        onConfirm = { _, _ -> },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText(compose.activity.getString(R.string.config_rewrite_non_atomic)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.config_rewrite_confirm_edit)).assertIsDisplayed()
     }
 }

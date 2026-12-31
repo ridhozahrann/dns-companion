@@ -367,6 +367,52 @@ internal class NextDnsProfilesClient(
             DomainListKind.DENYLIST -> "denylist"
         }
 
+    override suspend fun addRewrite(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        name: String,
+        content: String,
+    ): String? {
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment("rewrites").build()
+        val payload =
+            buildJsonObject {
+                put("name", name)
+                put("content", content)
+            }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        return exchange(
+            endpoint,
+            credential,
+            scope,
+            "POST",
+            body,
+            duplicateError = AccountError.DUPLICATE_ENTRY,
+        ) { data ->
+            data?.let { apiJson.decodeFromJsonElement<RewriteIdDto>(it).id }
+        }
+    }
+
+    override suspend fun removeRewrite(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        rewriteId: String,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("rewrites")
+                .addPathSegment(rewriteId)
+                .build()
+        exchange(
+            endpoint,
+            credential,
+            scope,
+            "DELETE",
+            SingleAttemptBody(ByteArray(0).toRequestBody()),
+            acceptNoContent = true,
+        ) { Unit }
+    }
+
     override suspend fun createProfile(
         credential: AccountCredential,
         name: String?,
@@ -581,6 +627,11 @@ private data class ApiErrorDto(
 @Serializable
 private data class ProfileNameDto(
     val name: String?,
+)
+
+@Serializable
+private data class RewriteIdDto(
+    val id: String? = null,
 )
 
 // Also forbids HTTP follow-ups such as Retry-After: 0 on a 503 response.

@@ -195,6 +195,24 @@ interface AccountRepository {
         entries: List<ProfileRule>,
     ): SettingUpdateResult
 
+    suspend fun addRewrite(
+        scope: ProfileScope,
+        name: String,
+        content: String,
+    ): SettingUpdateResult
+
+    suspend fun removeRewrite(
+        scope: ProfileScope,
+        rewriteId: String,
+    ): SettingUpdateResult
+
+    suspend fun replaceRewrite(
+        scope: ProfileScope,
+        oldRewriteId: String,
+        name: String,
+        content: String,
+    ): RewriteEditOutcome
+
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
 
     suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult

@@ -206,6 +206,15 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             onReplaceDomainList = { kind, entries ->
                                 runMutation(null) { accounts.replaceDomainList(profile.scope, kind, entries) }
                             },
+                            onAddRewrite = { existing, name, content ->
+                                runMutation(null) { accounts.addRewrite(profile.scope, existing, name, content) }
+                            },
+                            onReplaceRewrite = { existing, oldId, name, content ->
+                                runMutation(null) { accounts.replaceRewrite(profile.scope, existing, oldId, name, content) }
+                            },
+                            onRemoveRewrite = { rewriteId ->
+                                runMutation(null) { accounts.removeRewrite(profile.scope, rewriteId) }
+                            },
                         )
                     }
                 } else {
