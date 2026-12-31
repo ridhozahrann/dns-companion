@@ -4,7 +4,7 @@ No deadlines committed. All F01–F15 required before first stable release; each
 
 Phase 0 starts with the offline Android app and local test fixtures. See [foundation decisions](adr/0001-android-foundation.md) and [verification status](TESTING.md#foundation-verification).
 
-Phase 1 includes account connection, isolated profile lists, active-profile selection, read-only configuration details, and profile creation, rename, delete, and leave. Local account removal remains separate from remote profile management.
+Phase 1 implementation is complete, including account connection, local account removal, isolated profile lists, active-profile selection, read-only configuration details, and profile creation, rename, delete, and leave. It is ready for CI and review before starting Phase 2. Local account removal remains separate from remote profile management.
 
 | Phase | Deliverables | Exit criteria |
 |---|---|---|

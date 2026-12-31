@@ -93,6 +93,8 @@ interface AccountRepository {
 
     suspend fun switchAccount(accountId: AccountId): AccountWorkspace
 
+    suspend fun removeAccount(accountId: AccountId): AccountWorkspace
+
     suspend fun refresh(accountId: AccountId): ProfileList
 
     suspend fun selectProfile(scope: ProfileScope): AccountWorkspace

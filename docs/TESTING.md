@@ -61,3 +61,10 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Host tests exercise the documented POST, PATCH, and DELETE wire contracts, name-only payloads, duplicate errors in HTTP 200, and suppression of a transport replay requested by HTTP 503.
 - Repository tests verify create and rename, gate delete versus leave according to fresh roles, refuse a changed snapshot, reconcile a disconnected delete or leave through a read, and clear the matching active selection only after verification. An ambiguous create without a returned ID remains unverified.
 - An emulator test checks that leaving requires a completed review and an explicit confirmation. CI uses synthetic data. Live mutations on NextDNS remain subject to the disposable-profile approval gate.
+
+## Phase 1 local account removal checks
+
+- Repository and ViewModel tests verify that removing a local account deletes the stored credential with zero remote API writes, cancels an in-flight profile fetch when removing the active account, advances selection to a remaining account (or empty workspace when removing the last), and never leaks a delayed response from the removed account.
+- The on-device storage test confirms that removing an account deletes its entry and ciphertext from disk, keeps remaining accounts readable across reopen, and leaves an empty workspace after removing the final account.
+- An emulator UI test verifies that `RemoveAccountDialog` shows the local-only consequence copy and requires explicit confirmation before invoking removal.
+- Local offline Windows verification on 2026-12-31 (Temurin JDK 17, Android SDK Platform 37.0, Build-Tools 36.0.0) passed `spotlessCheck`, `:app:lintDebug` (0 errors; 1 pre-existing `PluralsCandidate` warning on `config_seconds`), `:app:testDebugUnitTest` (18 passed: 6 repository, 7 client, 5 ViewModel), `:app:assembleDebug`, and `:app:assembleDebugAndroidTest`. Device execution of the new instrumentation tests, real-account smoke testing, manual accessibility review, and the GitHub Actions run remain open.

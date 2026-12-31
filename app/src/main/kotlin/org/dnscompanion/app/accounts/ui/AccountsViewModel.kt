@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
+import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ConnectAccount
@@ -37,6 +38,8 @@ data class AccountsUiState(
     val formError: AccountError? = null,
     val profileDialog: ProfileDialog? = null,
     val profileNotice: ProfileNotice? = null,
+    val removeAccountTarget: AccountRef? = null,
+    val accountRemovedNotice: Boolean = false,
 ) {
     val activeProfiles get() = profiles?.takeIf { it.accountId == workspace?.activeAccountId }
     val selectedProfile
@@ -110,7 +113,7 @@ class AccountsViewModel(
 
     fun startAdding() {
         if (!state.value.busy && state.value.workspace != null) {
-            mutableState.update { it.copy(adding = true, formError = null) }
+            mutableState.update { it.copy(adding = true, formError = null, accountRemovedNotice = false) }
         }
     }
 
@@ -136,6 +139,7 @@ class AccountsViewModel(
                         adding = false,
                         error = null,
                         profileNotice = null,
+                        accountRemovedNotice = false,
                     )
                 }
             } catch (failure: AccountFailure) {
@@ -150,7 +154,7 @@ class AccountsViewModel(
         val current = state.value
         if (current.busy || current.workspace?.activeAccountId == accountId) return
         profileJob?.cancel()
-        mutableState.update { it.copy(profiles = null, loadingProfiles = false, profileNotice = null) }
+        mutableState.update { it.copy(profiles = null, loadingProfiles = false, profileNotice = null, accountRemovedNotice = false) }
         runLocal {
             val workspace = repository.switchAccount(accountId)
             mutableState.update { it.copy(workspace = workspace) }
@@ -158,10 +162,49 @@ class AccountsViewModel(
         }
     }
 
+    fun requestRemoveAccount(accountId: AccountId) {
+        val current = state.value
+        if (current.busy || current.profileDialog != null || current.removeAccountTarget != null) return
+        val target = current.workspace?.accounts?.firstOrNull { it.id == accountId } ?: return
+        mutableState.update {
+            it.copy(
+                removeAccountTarget = target,
+                profileNotice = null,
+                accountRemovedNotice = false,
+                error = null,
+            )
+        }
+    }
+
+    fun cancelRemoveAccount() {
+        if (!state.value.busy) mutableState.update { it.copy(removeAccountTarget = null) }
+    }
+
+    fun confirmRemoveAccount() {
+        val target = state.value.removeAccountTarget ?: return
+        if (state.value.busy) return
+        profileJob?.cancel()
+        runLocal {
+            val updated = repository.removeAccount(target.id)
+            mutableState.update {
+                it.copy(
+                    workspace = updated,
+                    profiles = null,
+                    loadingProfiles = false,
+                    removeAccountTarget = null,
+                    profileDialog = null,
+                    profileNotice = null,
+                    accountRemovedNotice = true,
+                )
+            }
+            updated.activeAccountId?.let(::loadProfiles)
+        }
+    }
+
     fun refreshProfiles() {
         val current = state.value
         if (current.busy || current.loadingProfiles) return
-        mutableState.update { it.copy(profileNotice = null) }
+        mutableState.update { it.copy(profileNotice = null, accountRemovedNotice = false) }
         current.workspace?.activeAccountId?.let(::loadProfiles)
     }
 
@@ -174,7 +217,7 @@ class AccountsViewModel(
         }
         runLocal {
             val workspace = repository.selectProfile(scope)
-            mutableState.update { it.copy(workspace = workspace, profileNotice = null) }
+            mutableState.update { it.copy(workspace = workspace, profileNotice = null, accountRemovedNotice = false) }
         }
     }
 
@@ -185,7 +228,7 @@ class AccountsViewModel(
         val profile = current.selectedProfile
         if (action != ProfileAction.CREATE && (profile == null || !action.permits(profile.role))) return
         val dialog = ProfileDialog(action, account.id, account.label, profile.takeUnless { action == ProfileAction.CREATE })
-        mutableState.update { it.copy(profileDialog = dialog, profileNotice = null) }
+        mutableState.update { it.copy(profileDialog = dialog, profileNotice = null, accountRemovedNotice = false) }
         if (action == ProfileAction.DELETE || action == ProfileAction.LEAVE) {
             val scope = dialog.target?.scope ?: return
             runProfileEdit(dialog) {

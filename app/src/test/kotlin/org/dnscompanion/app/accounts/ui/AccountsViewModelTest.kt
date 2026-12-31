@@ -163,6 +163,59 @@ class AccountsViewModelTest {
             assertEquals("Work", work.details.configuration.name)
         }
 
+    @Test
+    fun removingActiveAccountCancelsInFlightFetchAndLoadsNextAccount() =
+        runAccountsTest {
+            val repository = FakeRepository(AccountWorkspace(listOf(account(a, sharedId), account(b)), a))
+            val delayedA = CompletableDeferred<ProfileList>()
+            repository.readProfiles = { id ->
+                if (id == a) withContext(NonCancellable) { delayedA.await() } else profiles(b)
+            }
+            val viewModel = AccountsViewModel(repository)
+            runCurrent()
+            assertTrue(viewModel.state.value.loadingProfiles)
+
+            viewModel.requestRemoveAccount(a)
+            assertEquals(
+                a,
+                viewModel.state.value.removeAccountTarget
+                    ?.id,
+            )
+            viewModel.confirmRemoveAccount()
+            runCurrent()
+
+            delayedA.complete(profiles(a))
+            advanceUntilIdle()
+            assertEquals(
+                b,
+                viewModel.state.value.workspace
+                    ?.activeAccountId,
+            )
+            assertEquals(
+                b,
+                viewModel.state.value.activeProfiles
+                    ?.accountId,
+            )
+            assertTrue(viewModel.state.value.accountRemovedNotice)
+            assertNull(viewModel.state.value.removeAccountTarget)
+
+            viewModel.requestRemoveAccount(b)
+            viewModel.confirmRemoveAccount()
+            advanceUntilIdle()
+            assertTrue(
+                viewModel.state.value.workspace
+                    ?.accounts
+                    .orEmpty()
+                    .isEmpty(),
+            )
+            assertNull(
+                viewModel.state.value.workspace
+                    ?.activeAccountId,
+            )
+            assertNull(viewModel.state.value.profiles)
+            assertTrue(viewModel.state.value.accountRemovedNotice)
+        }
+
     private fun runAccountsTest(test: suspend TestScope.() -> Unit) =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -204,6 +257,13 @@ class AccountsViewModelTest {
 
         override suspend fun switchAccount(accountId: AccountId): AccountWorkspace {
             snapshot = snapshot.copy(activeAccountId = accountId)
+            return snapshot
+        }
+
+        override suspend fun removeAccount(accountId: AccountId): AccountWorkspace {
+            val remaining = snapshot.accounts.filterNot { it.id == accountId }
+            val nextActive = if (snapshot.activeAccountId == accountId) remaining.firstOrNull()?.id else snapshot.activeAccountId
+            snapshot = AccountWorkspace(remaining, nextActive)
             return snapshot
         }
 

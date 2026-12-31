@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.dnscompanion.app.accounts.domain.AccountId
+import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
@@ -31,6 +32,7 @@ import org.dnscompanion.app.accounts.ui.ProfileActionDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.ProfileDialog
+import org.dnscompanion.app.accounts.ui.RemoveAccountDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -78,6 +80,27 @@ class WelcomeNavigationTest {
         }
         compose.onNodeWithText(compose.activity.getString(R.string.leave_profile_consequence)).assertIsDisplayed()
         compose.onNodeWithText(confirm).performClick()
+        compose.runOnIdle { assertEquals(1, confirmations) }
+    }
+
+    @Test
+    fun removingAccountShowsLocalOnlyConsequenceAndRequiresConfirmation() {
+        val account = AccountRef(AccountId("synthetic-local-account"), "Home fixture", Instant.EPOCH, Instant.EPOCH, null)
+        var confirmations = 0
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    RemoveAccountDialog(
+                        account = account,
+                        busy = false,
+                        onConfirm = { confirmations++ },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText(compose.activity.getString(R.string.remove_account_consequence)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.confirm_remove_account)).performClick()
         compose.runOnIdle { assertEquals(1, confirmations) }
     }
 

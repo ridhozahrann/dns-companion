@@ -74,6 +74,50 @@ class AccountsFileTest {
         }
     }
 
+    @Test
+    fun removingAccountDeletesStoredCiphertextAndAdvancesActiveSelection() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = Files.createTempDirectory(context.noBackupFilesDir.toPath(), "account-remove-test").toFile()
+        val file = File(directory, "accounts-v1.json")
+        val alias = "dns-companion.test.${UUID.randomUUID()}"
+        val cipher = AndroidAccountKeyCipher(alias)
+        val a = AccountId("remove-a")
+        val b = AccountId("remove-b")
+        val aKey = ApiKey("synthetic-remove-key-a")
+        val bKey = ApiKey("synthetic-remove-key-b")
+        try {
+            val store = AccountsFile(file, cipher)
+            store.add(account(a, "Home"), aKey)
+            store.add(account(b, "Work"), bKey)
+            val bCiphertext =
+                Regex("\"ciphertext\":\"([^\"]+)\"")
+                    .findAll(file.readText())
+                    .last()
+                    .groupValues[1]
+
+            val afterFirst = store.remove(b)
+            assertEquals(listOf(a), afterFirst.accounts.map { it.id })
+            assertEquals(a, afterFirst.activeAccountId)
+            val contents = file.readText()
+            assertFalse(contents.contains(b.value))
+            assertFalse(contents.contains(bCiphertext))
+
+            val reopened = AccountsFile(file, AndroidAccountKeyCipher(alias))
+            assertEquals(a, reopened.workspace().activeAccountId)
+            assertEquals(aKey.value, reopened.key(a).value)
+            val missingKey = assertThrows(AccountFailure::class.java) { reopened.key(b) }
+            assertEquals(AccountError.LOCAL_STORAGE, missingKey.error)
+
+            val afterLast = reopened.remove(a)
+            assertEquals(emptyList<AccountRef>(), afterLast.accounts)
+            assertNull(afterLast.activeAccountId)
+            assertEquals(emptyList<AccountRef>(), AccountsFile(file, AndroidAccountKeyCipher(alias)).workspace().accounts)
+        } finally {
+            deleteKey(alias)
+            directory.deleteRecursively()
+        }
+    }
+
     private fun deleteKey(alias: String) {
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(alias)
     }

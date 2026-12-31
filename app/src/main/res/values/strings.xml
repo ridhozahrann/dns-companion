@@ -13,6 +13,11 @@
     <string name="profiles_heading">Profiles</string>
     <string name="profiles_account">Account: %1$s</string>
     <string name="add_account">Add account</string>
+    <string name="remove_account">Remove account</string>
+    <string name="remove_account_title">Remove account from device</string>
+    <string name="remove_account_consequence">This removes the saved API key and profile selection from this device. Your NextDNS account and profiles are not changed.</string>
+    <string name="confirm_remove_account">Remove from device</string>
+    <string name="account_removed_notice">Account removed from this device.</string>
     <string name="add_account_description">Enter a local label and your NextDNS API key. The key is encrypted on this device after NextDNS validates it.</string>
     <string name="open_nextdns_account">Open NextDNS account page</string>
     <string name="error_browser_unavailable">Could not open a browser. Visit my.nextdns.io/account to find your API key.</string>

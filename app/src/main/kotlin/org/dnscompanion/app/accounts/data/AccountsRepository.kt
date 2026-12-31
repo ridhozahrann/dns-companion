@@ -71,6 +71,8 @@ internal interface AccountsStore {
 
     fun activate(accountId: AccountId): AccountWorkspace
 
+    fun remove(accountId: AccountId): AccountWorkspace
+
     fun select(scope: ProfileScope): AccountWorkspace
 
     fun clearSelection(scope: ProfileScope): Boolean
@@ -113,6 +115,11 @@ internal class AccountsRepository(
     }
 
     override suspend fun switchAccount(accountId: AccountId): AccountWorkspace = withContext(io) { store.activate(accountId) }
+
+    override suspend fun removeAccount(accountId: AccountId): AccountWorkspace =
+        edits.withLock {
+            withContext(io) { store.remove(accountId) }
+        }
 
     override suspend fun refresh(accountId: AccountId): ProfileList {
         val credential = withContext(io) { AccountCredential(accountId, store.key(accountId)) }

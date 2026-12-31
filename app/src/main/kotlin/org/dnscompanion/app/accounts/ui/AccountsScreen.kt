@@ -23,7 +23,9 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileRole
 
@@ -101,10 +104,27 @@ fun AccountsScreen(
                             )
                         }
                     }
+                    if (account != null) {
+                        TextButton(
+                            onClick = { actions.requestRemoveAccount(account.id) },
+                            enabled = !state.busy,
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        ) {
+                            Text(stringResource(R.string.remove_account))
+                        }
+                    }
                 }
             }
         }
         state.error?.let { error -> item { AccountErrorText(error) } }
+        if (state.accountRemovedNotice) {
+            item {
+                Text(
+                    stringResource(R.string.account_removed_notice),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
         state.profileNotice?.let { notice -> item { ProfileEditNotice(notice) } }
         if (state.loadingProfiles || state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (account != null) {
@@ -167,6 +187,51 @@ fun AccountsScreen(
             actions::closeProfileAction,
         )
     }
+    state.removeAccountTarget?.let { target ->
+        RemoveAccountDialog(
+            account = target,
+            busy = state.busy,
+            onConfirm = actions::confirmRemoveAccount,
+            onDismiss = actions::cancelRemoveAccount,
+        )
+    }
+}
+
+@Composable
+internal fun RemoveAccountDialog(
+    account: AccountRef,
+    busy: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.remove_account_title)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(stringResource(R.string.profiles_account, account.label))
+                Text(stringResource(R.string.remove_account_consequence))
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = !busy,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text(stringResource(R.string.confirm_remove_account))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(stringResource(R.string.cancel))
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

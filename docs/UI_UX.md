@@ -9,6 +9,8 @@ From the active selection, **Profile details** opens a read-only screen with acc
 
 **Create profile** applies to the selected account. Select a profile to see the actions permitted by its role. Delete and leave use distinct confirmation copy with the account, profile, and consequence. The destructive confirmation becomes available only after the snapshot is fetched. A result that cannot be verified asks the user to refresh and review the current list.
 
+**Remove account** sits inside the Accounts section, separate from remote profile actions, and asks for explicit confirmation. It states that only the saved API key and local profile selection are removed from the device, leaving the NextDNS account and profiles unchanged.
+
 | Bottom tab | Main content | Secondary routes |
 |---|---|---|
 | Home | Selected profile, role, refresh timestamp, query overview if available, setup and configuration shortcuts | profile switch/account management, details |

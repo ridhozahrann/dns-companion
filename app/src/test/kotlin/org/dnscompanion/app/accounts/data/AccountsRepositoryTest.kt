@@ -113,6 +113,28 @@ class AccountsRepositoryTest {
             assertEquals(AccountError.DUPLICATE_PROFILE_NAME, rejected { repository.prepareProfileEdit(create) })
         }
 
+    @Test
+    fun localAccountRemovalDeletesStoredCredentialWithoutRemoteWrites() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val first = repository.connect("Home", ApiKey("synthetic-first")).profiles.accountId
+            val second = repository.connect("Work", ApiKey("synthetic-second")).profiles.accountId
+
+            val afterRemovingActive = repository.removeAccount(second)
+            assertEquals(listOf(first), afterRemovingActive.accounts.map { it.id })
+            assertEquals(first, afterRemovingActive.activeAccountId)
+            assertFalse(store.savedKeys.containsKey(second))
+            assertTrue(api.writes.isEmpty())
+
+            val afterRemovingFinal = repository.removeAccount(first)
+            assertTrue(afterRemovingFinal.accounts.isEmpty())
+            assertNull(afterRemovingFinal.activeAccountId)
+            assertTrue(store.savedKeys.isEmpty())
+            assertTrue(api.writes.isEmpty())
+        }
+
     private suspend fun rejected(action: suspend () -> Unit): AccountError =
         try {
             action()
@@ -264,6 +286,15 @@ class AccountsRepositoryTest {
         override fun key(accountId: AccountId): ApiKey = savedKeys.getValue(accountId)
 
         override fun activate(accountId: AccountId): AccountWorkspace = error("Not exercised")
+
+        override fun remove(accountId: AccountId): AccountWorkspace {
+            if (snapshot.accounts.none { it.id == accountId }) throw AccountFailure(AccountError.LOCAL_STORAGE)
+            savedKeys.remove(accountId)
+            val remaining = snapshot.accounts.filterNot { it.id == accountId }
+            val nextActive = if (snapshot.activeAccountId == accountId) remaining.firstOrNull()?.id else snapshot.activeAccountId
+            snapshot = AccountWorkspace(remaining, nextActive)
+            return snapshot
+        }
 
         override fun select(scope: ProfileScope): AccountWorkspace {
             check(snapshot.activeAccountId == scope.accountId)

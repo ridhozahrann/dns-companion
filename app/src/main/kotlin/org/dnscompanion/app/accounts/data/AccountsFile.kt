@@ -69,6 +69,15 @@ internal class AccountsFile(
     }
 
     @Synchronized
+    override fun remove(accountId: AccountId): AccountWorkspace {
+        val data = read()
+        data.requireAccount(accountId)
+        val remaining = data.accounts.filterNot { it.id == accountId.value }
+        val nextActive = if (data.activeAccountId == accountId.value) remaining.firstOrNull()?.id else data.activeAccountId
+        return write(data.copy(accounts = remaining, activeAccountId = nextActive)).toWorkspace()
+    }
+
+    @Synchronized
     override fun select(scope: ProfileScope): AccountWorkspace {
         val data = read()
         if (data.activeAccountId != scope.accountId.value) throw AccountFailure(AccountError.LOCAL_STORAGE)
