@@ -4,18 +4,23 @@ package org.dnscompanion.app.accounts.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountFailure
@@ -33,6 +39,7 @@ import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.DomainNormalizer
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.computeDomainListDiff
+import org.dnscompanion.app.ui.DashboardSectionCard
 import java.util.Locale
 
 internal fun LazyListScope.domainListSection(
@@ -48,30 +55,46 @@ internal fun LazyListScope.domainListSection(
     onRemove: ((DomainListKind, String) -> Unit)?,
 ) {
     item {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(stringResource(R.string.config_domain_precedence), style = MaterialTheme.typography.bodySmall)
+        DashboardSectionCard(contentPadding = 12.dp) {
+            Text(
+                stringResource(R.string.config_domain_precedence),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (rules != null) {
                 Text(
                     stringResource(R.string.config_domain_limit_count, rules.size),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = onSearchChange,
                     label = { Text(stringResource(R.string.config_domain_search)) },
+                    trailingIcon =
+                        if (searchQuery.isNotEmpty()) {
+                            {
+                                TextButton(onClick = { onSearchChange("") }) {
+                                    Text(stringResource(R.string.clear_search))
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
             if (editable) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { onOpenAdd(kind) }, enabled = !isBusy) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilledTonalButton(onClick = { onOpenAdd(kind) }, enabled = !isBusy) {
                         Text(stringResource(R.string.config_domain_add))
                     }
-                    TextButton(onClick = { onOpenReplace(kind) }, enabled = !isBusy && rules != null) {
+                    OutlinedButton(onClick = { onOpenReplace(kind) }, enabled = !isBusy && rules != null) {
                         Text(stringResource(R.string.config_domain_bulk_replace))
                     }
                 }
@@ -86,37 +109,65 @@ internal fun LazyListScope.domainListSection(
     when {
         filtered == null ->
             item {
-                Text(stringResource(R.string.configuration_unavailable), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                DashboardSectionCard {
+                    Text(stringResource(R.string.configuration_unavailable), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         filtered.isEmpty() ->
             item {
-                Text(stringResource(R.string.config_no_entries), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                DashboardSectionCard {
+                    Text(
+                        stringResource(R.string.config_no_entries),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         else ->
             items(filtered) { rule ->
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(rule.id, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(
-                            when (rule.active) {
-                                true -> R.string.config_enabled
-                                false -> R.string.config_disabled
-                                null -> R.string.configuration_unavailable
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    if (editable && onToggleActive != null && onRemove != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(
-                                onClick = { onToggleActive(kind, rule.id, !(rule.active ?: false)) },
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                rule.id,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                            )
+                            Text(
+                                stringResource(
+                                    when (rule.active) {
+                                        true -> R.string.config_enabled
+                                        false -> R.string.config_disabled
+                                        null -> R.string.configuration_unavailable
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (editable && onToggleActive != null) {
+                            Switch(
+                                checked = rule.active == true,
+                                onCheckedChange = { onToggleActive(kind, rule.id, it) },
                                 enabled = !isBusy,
-                            ) {
-                                Text(stringResource(R.string.config_domain_toggle))
-                            }
+                            )
+                        }
+                    }
+                    if (editable && onRemove != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
                             TextButton(
                                 onClick = { onRemove(kind, rule.id) },
                                 enabled = !isBusy,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                             ) {
                                 Text(stringResource(R.string.config_privacy_remove))
                             }
@@ -150,6 +201,7 @@ internal fun AddDomainDialog(
         }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Text(
                 stringResource(
@@ -169,6 +221,7 @@ internal fun AddDomainDialog(
                     supportingText = { Text(stringResource(R.string.config_domain_hint)) },
                     singleLine = true,
                     enabled = !busy,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (normalizedPreview != null) {
@@ -237,6 +290,7 @@ internal fun ReplaceDomainListDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(R.string.config_domain_replace_title)) },
         text = {
             Column(

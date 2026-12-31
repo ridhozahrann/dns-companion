@@ -78,6 +78,9 @@ internal class AccountsFile(
     }
 
     @Synchronized
+    override fun clearAll(): AccountWorkspace = write(AccountsDocument()).toWorkspace()
+
+    @Synchronized
     override fun select(scope: ProfileScope): AccountWorkspace {
         val data = read()
         if (data.activeAccountId != scope.accountId.value) throw AccountFailure(AccountError.LOCAL_STORAGE)

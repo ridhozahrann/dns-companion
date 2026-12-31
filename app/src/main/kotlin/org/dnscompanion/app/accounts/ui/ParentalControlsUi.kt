@@ -5,15 +5,18 @@ package org.dnscompanion.app.accounts.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationScheduleValidator
 import org.dnscompanion.app.accounts.domain.RecreationWindow
+import org.dnscompanion.app.ui.DashboardSectionCard
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 
@@ -82,11 +86,18 @@ internal fun LazyListScope.parentalRulesSection(
                         entry?.name != null && entry.name != rule.id -> "${rule.id} · $statusText"
                         else -> statusText
                     }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Text(headline, style = MaterialTheme.typography.bodyLarge)
-                    Text(supporting, style = MaterialTheme.typography.bodyMedium)
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    Text(headline, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        supporting,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     if (editable && onUpdateRule != null && onRemoveRule != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             TextButton(
                                 onClick = {
                                     onUpdateRule(kind, rule.id, !(rule.active ?: false), rule.recreation ?: false)
@@ -106,6 +117,7 @@ internal fun LazyListScope.parentalRulesSection(
                             TextButton(
                                 onClick = { onRemoveRule(kind, rule.id) },
                                 enabled = !isBusy,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                             ) {
                                 Text(stringResource(R.string.config_privacy_remove))
                             }
@@ -116,10 +128,9 @@ internal fun LazyListScope.parentalRulesSection(
     }
     if (editable) {
         item {
-            TextButton(
+            FilledTonalButton(
                 onClick = { onOpenPicker(kind) },
                 enabled = !isBusy,
-                modifier = Modifier.padding(horizontal = 8.dp),
             ) {
                 Text(stringResource(addLabel))
             }
@@ -154,6 +165,7 @@ internal fun ParentalCatalogPickerDialog(
         }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(title)) },
         text = {
             Column(

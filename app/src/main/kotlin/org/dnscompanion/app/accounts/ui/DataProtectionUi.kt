@@ -6,11 +6,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -30,6 +33,7 @@ import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.BackupImportResult
 import org.dnscompanion.app.accounts.domain.ConfigurationComparison
+import org.dnscompanion.app.accounts.domain.MAX_BACKUP_BYTES
 import org.dnscompanion.app.accounts.domain.MutationStepStatus
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileRef
@@ -80,8 +84,7 @@ internal fun SnapshotsDialog(
                     val raw =
                         context.contentResolver
                             .openInputStream(uri)
-                            ?.bufferedReader()
-                            ?.use { it.readText() }
+                            ?.let { stream -> readBoundedUtf8(stream, MAX_BACKUP_BYTES) }
                             ?: throw AccountFailure(AccountError.LOCAL_STORAGE)
                     val imported = onImportJson(raw)
                     previewTarget = imported.configuration
@@ -97,6 +100,7 @@ internal fun SnapshotsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(R.string.snapshots_title)) },
         text = {
             Column(
@@ -104,8 +108,11 @@ internal fun SnapshotsDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(stringResource(R.string.snapshots_export_warning), style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onSaveSnapshot, enabled = !busy) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilledTonalButton(onClick = onSaveSnapshot, enabled = !busy) {
                         Text(stringResource(R.string.snapshots_save))
                     }
                     TextButton(onClick = { exportLauncher.launch("dns-companion-backup.json") }, enabled = !busy) {
@@ -207,6 +214,7 @@ internal fun CompareProfilesDialog(
     var changedOnly by remember { mutableStateOf(true) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(R.string.compare_title)) },
         text = {
             Column(

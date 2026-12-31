@@ -64,6 +64,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private const val MAX_RESPONSE_BYTES = 2L * 1024 * 1024
+private const val MAX_LOGS_CSV_BYTES = 10L * 1024 * 1024
 internal val apiJson = Json { ignoreUnknownKeys = true }
 
 internal class NextDnsProfilesClient(
@@ -651,11 +652,16 @@ internal class NextDnsProfilesClient(
                                 return
                             }
                             try {
-                                val body = response.body?.string()
-                                if (body == null) {
+                                val source = response.body?.source()
+                                if (source == null) {
                                     continuation.resumeWithException(AccountFailure(AccountError.API_RESPONSE))
                                     return
                                 }
+                                if (source.request(MAX_LOGS_CSV_BYTES + 1)) {
+                                    continuation.resumeWithException(AccountFailure(AccountError.API_RESPONSE))
+                                    return
+                                }
+                                val body = source.buffer.readUtf8()
                                 continuation.resume(body)
                             } catch (_: IOException) {
                                 continuation.resumeWithException(AccountFailure(AccountError.NETWORK))

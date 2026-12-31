@@ -119,6 +119,8 @@ interface SnapshotRepository {
     )
 
     suspend fun deleteAccountSnapshots(accountId: AccountId)
+
+    suspend fun clearAll() = Unit
 }
 
 class MutationCoordinator(

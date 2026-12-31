@@ -15,11 +15,11 @@ From the active profile, **Private DNS setup** opens the manual Android Private 
 
 | Bottom tab | Main content | Secondary routes |
 |---|---|---|
-| Home | Hero welcome card (when empty) or active profile banner, 24h query overview KPIs (shows "No data" when absent), 2×2 quick actions | Add account, Accounts & profiles, Private DNS setup |
-| Config | Profile banner and grouped category hub (Security, Privacy, Parental, Allowlist, Denylist, Rewrites, Settings) with live summary subtitles | Dedicated category detail view, editors, catalog picker, schedule |
+| Home | Hero welcome card (when empty) or active profile banner, cached 24h query overview KPIs (distinct error + retry vs "No data"), 2×2 quick actions (deep-linking Presets & Snapshots) | Add account, Accounts & profiles, Private DNS setup |
+| Config | Profile banner and grouped category hub (Security, Privacy, Parental, Allowlist, Denylist, Rewrites, Settings) with live summary subtitles | Dedicated category detail view (monospace domains/rewrites, switches, FlowRow), editors, catalog picker, schedule |
 | Analytics | Time-range filter chips, dimension picker, status KPI summary cards, and proportional breakdown bars with tabular counts | Cursor paging where available |
-| Logs | Rounded search field, status filter chips, prominent live feed toggle, semantic status-pill log cards, CSV export, reviewed clear action | Tap-to-open query detail bottom sheet |
-| More | Grouped cards for Manage (Accounts & profiles, Private DNS setup), Profile tools (Sharing, Presets, Snapshots, Compare, Bulk edits), and App (About) | Each tool's workflow |
+| Logs | Rounded search field (IME search + clear), status filter chips, prominent live feed toggle, semantic status-pill log cards, local timestamps, CSV export, reviewed clear action | Tap-to-open query detail bottom sheet with quick Allow/Deny confirmation |
+| More | Grouped cards for Manage (Accounts & profiles, Private DNS setup), Profile tools (Sharing, Presets, Snapshots, Compare, Bulk edits), and App (About, Clear all local data) | Each tool's workflow |
 
 The five Material 3 tabs share one active account and profile. Config, Analytics, and Logs offer a profile selection shortcut and show an empty state until a profile is selected. Analytics preserves the time bounds during paging. Logs preserves the applied filters and end time during paging. The separate live feed shows incoming entries while the Logs tab is visible and the app is in the foreground.
 

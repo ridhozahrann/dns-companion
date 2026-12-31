@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -21,12 +23,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.RewriteValidator
+import org.dnscompanion.app.ui.DashboardSectionCard
 
 internal fun LazyListScope.rewritesSection(
     rewrites: List<ProfileRewrite>?,
@@ -38,16 +42,14 @@ internal fun LazyListScope.rewritesSection(
 ) {
     if (rewrites != null) {
         item {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            DashboardSectionCard(contentPadding = 12.dp) {
                 Text(
                     stringResource(R.string.config_rewrite_limit_count, rewrites.size),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 if (editable) {
-                    TextButton(onClick = onOpenAdd, enabled = !isBusy) {
+                    FilledTonalButton(onClick = onOpenAdd, enabled = !isBusy) {
                         Text(stringResource(R.string.config_rewrite_add))
                     }
                 }
@@ -57,11 +59,19 @@ internal fun LazyListScope.rewritesSection(
     when {
         rewrites == null ->
             item {
-                Text(stringResource(R.string.configuration_unavailable), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                DashboardSectionCard {
+                    Text(stringResource(R.string.configuration_unavailable), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         rewrites.isEmpty() ->
             item {
-                Text(stringResource(R.string.config_no_entries), Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                DashboardSectionCard {
+                    Text(
+                        stringResource(R.string.config_no_entries),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         else ->
             items(rewrites) { rewrite ->
@@ -71,16 +81,27 @@ internal fun LazyListScope.rewritesSection(
                     } else {
                         rewrite.answer
                     }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Text(rewrite.name, style = MaterialTheme.typography.bodyLarge)
-                    Text(answer, style = MaterialTheme.typography.bodyMedium)
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    Text(
+                        rewrite.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
+                    )
+                    Text(
+                        answer,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     val id = rewrite.id
                     if (editable && id != null && onRemove != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { onOpenEdit(rewrite) }, enabled = !isBusy) {
                                 Text(stringResource(R.string.config_rewrite_edit))
                             }
-                            TextButton(onClick = { onRemove(id) }, enabled = !isBusy) {
+                            TextButton(
+                                onClick = { onRemove(id) },
+                                enabled = !isBusy,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) {
                                 Text(stringResource(R.string.config_privacy_remove))
                             }
                         }
@@ -104,6 +125,7 @@ internal fun RewriteDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = {
             Text(stringResource(if (editing == null) R.string.config_rewrite_add else R.string.config_rewrite_edit_title))
         },
@@ -121,6 +143,7 @@ internal fun RewriteDialog(
                     label = { Text(stringResource(R.string.config_rewrite_name)) },
                     singleLine = true,
                     enabled = !busy,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -132,6 +155,7 @@ internal fun RewriteDialog(
                     label = { Text(stringResource(R.string.config_rewrite_content)) },
                     singleLine = true,
                     enabled = !busy,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val err = errorRes

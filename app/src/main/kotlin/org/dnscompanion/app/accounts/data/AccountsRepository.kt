@@ -296,6 +296,8 @@ internal interface AccountsStore {
 
     fun remove(accountId: AccountId): AccountWorkspace
 
+    fun clearAll(): AccountWorkspace = AccountWorkspace(emptyList(), null)
+
     fun select(scope: ProfileScope): AccountWorkspace
 
     fun clearSelection(scope: ProfileScope): Boolean
@@ -342,6 +344,11 @@ internal class AccountsRepository(
     override suspend fun removeAccount(accountId: AccountId): AccountWorkspace =
         edits.withLock {
             withContext(io) { store.remove(accountId) }
+        }
+
+    override suspend fun clearAllLocalData(): AccountWorkspace =
+        edits.withLock {
+            withContext(io) { store.clearAll() }
         }
 
     override suspend fun refresh(accountId: AccountId): ProfileList {

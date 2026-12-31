@@ -24,11 +24,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flow
+import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.CuratedPresets
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.LogEntry
 import org.dnscompanion.app.accounts.domain.LogPage
 import org.dnscompanion.app.accounts.domain.PresetPlanner
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
@@ -66,6 +69,7 @@ import org.dnscompanion.app.accounts.ui.RewriteDialog
 import org.dnscompanion.app.accounts.ui.SharingDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
 import org.dnscompanion.app.ui.LogsTab
+import org.dnscompanion.app.ui.QuickOverviewCard
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -581,5 +585,109 @@ class WelcomeNavigationTest {
         val security = compose.activity.getString(R.string.config_security)
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(security))
         compose.onNodeWithText(security).assertIsDisplayed()
+    }
+
+    @Test
+    fun configCategoryDetailReturnsToHubWithBackButton() {
+        val scope = ProfileScope(AccountId("synthetic-hub"), ProfileId("hub-1"))
+        val configuration =
+            ProfileConfiguration(
+                scope = scope,
+                name = "Hub Fixture",
+                availableGroups = setOf(ProfileGroup.SECURITY),
+                settings = mapOf(ProfileSetting.THREAT_FEEDS to true),
+            )
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    ProfileDetailsScreen(
+                        profile = ProfileRef(scope, "Hub Fixture", ProfileRole.VIEWER),
+                        accountLabel = "Synthetic account",
+                        state = ProfileDetailsState.Ready(ProfileDetails(configuration, Instant.EPOCH)),
+                        onRefresh = {},
+                    )
+                }
+            }
+        }
+        val security = compose.activity.getString(R.string.config_security)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(security))
+        compose.onNodeWithText(security).performClick()
+        val backToHub = compose.activity.getString(R.string.config_categories_back)
+        compose.onNodeWithText(backToHub).assertIsDisplayed().performClick()
+        compose.onNodeWithText("Hub Fixture").assertIsDisplayed()
+    }
+
+    @Test
+    fun logsEntryOpensDetailSheetAndClosesCleanly() {
+        val profile =
+            ProfileRef(
+                ProfileScope(AccountId("fixture-account"), ProfileId("fixture-detail")),
+                "Detail fixture",
+                ProfileRole.VIEWER,
+            )
+        val entry =
+            LogEntry(
+                timestamp = "2026-12-31T09:15:00Z",
+                domain = "detail.example",
+                root = "example",
+                status = "blocked",
+                protocol = "DNS-over-HTTPS",
+                encrypted = true,
+                clientIp = "192.0.2.5",
+                deviceName = "Pixel Test",
+                deviceId = "dev-1",
+                reasons = listOf("Blocklist fixture"),
+            )
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    LogsTab(
+                        profile = profile,
+                        accountLabel = "Fixture account",
+                        onSelectProfile = {},
+                        onWriteInProgress = {},
+                        read = { LogPage(listOf(entry), null, null) },
+                        stream = { flow {} },
+                        downloadCsv = { "" },
+                        clear = {},
+                    )
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("detail.example").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("detail.example").performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.logs_detail_title)).assertIsDisplayed()
+        compose.onNodeWithText("Blocklist fixture").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.logs_detail_close)).performScrollTo().performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.logs_detail_title)).assertDoesNotExist()
+    }
+
+    @Test
+    fun homeOverviewFailureShowsErrorAndRetryInsteadOfNoData() {
+        val profile =
+            ProfileRef(
+                ProfileScope(AccountId("fixture-account"), ProfileId("fixture-overview")),
+                "Overview fixture",
+                ProfileRole.OWNER,
+            )
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    QuickOverviewCard(
+                        profile = profile,
+                        readAnalytics = { _, _ -> throw AccountFailure(AccountError.NETWORK) },
+                        onViewAnalytics = {},
+                    )
+                }
+            }
+        }
+        val errorText = compose.activity.getString(R.string.home_overview_error)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(errorText).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(errorText).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.retry)).assertIsDisplayed()
     }
 }

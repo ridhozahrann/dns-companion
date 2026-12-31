@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -38,6 +40,7 @@ import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.BulkExecutionSummary
 import org.dnscompanion.app.accounts.domain.BulkTargetPreflight
 import org.dnscompanion.app.accounts.domain.BulkTargetStatus
+import org.dnscompanion.app.accounts.domain.MAX_BACKUP_BYTES
 import org.dnscompanion.app.accounts.domain.MutationStepStatus
 import org.dnscompanion.app.accounts.domain.PresetImportResult
 import org.dnscompanion.app.accounts.domain.PresetManifest
@@ -89,8 +92,7 @@ internal fun PresetsDialog(
                     val raw =
                         context.contentResolver
                             .openInputStream(uri)
-                            ?.bufferedReader()
-                            ?.use { it.readText() }
+                            ?.let { stream -> readBoundedUtf8(stream, MAX_BACKUP_BYTES) }
                             ?: throw AccountFailure(AccountError.LOCAL_STORAGE)
                     val imported = onImportJson(raw)
                     val computed = onPreview(imported.manifest)
@@ -109,13 +111,14 @@ internal fun PresetsDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(R.string.presets_title)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = { importLauncher.launch(arrayOf("application/json")) }, enabled = !busy) {
+                FilledTonalButton(onClick = { importLauncher.launch(arrayOf("application/json")) }, enabled = !busy) {
                     Text(stringResource(R.string.presets_import))
                 }
                 presets.forEach { preset ->
@@ -290,6 +293,7 @@ internal fun BulkEditDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(R.string.bulk_title)) },
         text = {
             Column(

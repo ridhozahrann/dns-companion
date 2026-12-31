@@ -152,6 +152,16 @@ fun AccountsScreen(
                 }
             }
         }
+        if (state.localDataClearedNotice) {
+            item {
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    Text(
+                        stringResource(R.string.clear_all_local_data_done),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+            }
+        }
         state.profileNotice?.let { notice ->
             item {
                 DashboardSectionCard(contentPadding = 12.dp) { ProfileEditNotice(notice) }

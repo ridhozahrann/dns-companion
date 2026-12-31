@@ -4,12 +4,18 @@ package org.dnscompanion.app.accounts.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -24,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
@@ -39,6 +46,7 @@ internal fun ClearLogsDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(R.string.logs_clear_title)) },
         text = { Text(stringResource(R.string.logs_clear_warning)) },
         confirmButton = {
@@ -76,6 +84,7 @@ internal fun SharingDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(R.string.sharing_title)) },
         text = {
             Column(
@@ -91,23 +100,38 @@ internal fun SharingDialog(
                         label = { Text(stringResource(R.string.sharing_email)) },
                         singleLine = true,
                         enabled = !busy,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(
-                            selected = inviteRole == SharedRole.VIEWER,
-                            onClick = { inviteRole = SharedRole.VIEWER },
-                            enabled = !busy,
-                        )
-                        Text(stringResource(R.string.role_viewer))
-                        RadioButton(
-                            selected = inviteRole == SharedRole.EDITOR,
-                            onClick = { inviteRole = SharedRole.EDITOR },
-                            enabled = !busy,
-                        )
-                        Text(stringResource(R.string.role_editor))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val roleOptions =
+                            listOf(
+                                SharedRole.VIEWER to R.string.role_viewer,
+                                SharedRole.EDITOR to R.string.role_editor,
+                            )
+                        roleOptions.forEach { (option, labelRes) ->
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .heightIn(min = 48.dp)
+                                        .selectable(
+                                            selected = inviteRole == option,
+                                            enabled = !busy,
+                                            role = Role.RadioButton,
+                                            onClick = { inviteRole = option },
+                                        ).padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(
+                                    selected = inviteRole == option,
+                                    onClick = null,
+                                    enabled = !busy,
+                                )
+                                Text(stringResource(labelRes))
+                            }
+                        }
                     }
-                    TextButton(
+                    FilledTonalButton(
                         onClick = {
                             onInvite(email, inviteRole)
                             email = ""

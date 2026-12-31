@@ -277,6 +277,8 @@ interface AccountRepository {
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
 
     suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult
+
+    suspend fun clearAllLocalData(): AccountWorkspace = AccountWorkspace(emptyList(), null)
 }
 
 class ConnectAccount(

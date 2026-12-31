@@ -116,6 +116,23 @@ class ObservabilityAndSharingTest {
         }
 
     @Test
+    fun readBoundedUtf8AcceptsSmallStreamsAndRejectsOversizedStreams() {
+        val ok =
+            org.dnscompanion.app.accounts.ui
+                .readBoundedUtf8("hello".byteInputStream(), 5)
+        assertEquals("hello", ok)
+        val failure =
+            try {
+                org.dnscompanion.app.accounts.ui
+                    .readBoundedUtf8("hello!".byteInputStream(), 5)
+                null
+            } catch (e: AccountFailure) {
+                e.error
+            }
+        assertEquals(AccountError.API_RESPONSE, failure)
+    }
+
+    @Test
     fun sharingEncodesMemberEmailAndMapsRoles() =
         runTest {
             val email = "user+tag@example.com"

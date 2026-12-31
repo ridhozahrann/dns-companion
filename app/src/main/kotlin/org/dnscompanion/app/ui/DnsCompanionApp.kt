@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,7 +40,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import org.dnscompanion.app.R
+import org.dnscompanion.app.accounts.domain.AnalyticsEntry
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.ui.AccountsScreen
 import org.dnscompanion.app.accounts.ui.AccountsUiState
 import org.dnscompanion.app.accounts.ui.AccountsViewModel
@@ -70,6 +73,8 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
     val route = entry?.destination?.route
     val tab = DashboardTab.entries.firstOrNull { it.route == route }
     var writeInProgress by remember { mutableStateOf(false) }
+    var pendingMoreTool by remember { mutableStateOf<MoreTool?>(null) }
+    val homeOverviewCache = remember { mutableStateMapOf<ProfileScope, List<AnalyticsEntry>>() }
     val selectProfile = { navController.navigate(ACCOUNTS) { launchSingleTop = true } }
     val openSetup = { navController.navigate(PROFILE_SETUP) { launchSingleTop = true } }
 
@@ -121,6 +126,7 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                 exitTransition = { fadeOut(animationSpec = tween(120)) },
             ) {
                 composable(DashboardTab.HOME.route) {
+                    val activeScope = state.selectedScope
                     HomePage(
                         state = state,
                         onAddAccount = {
@@ -131,9 +137,22 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                         onConfig = { selectTab(DashboardTab.CONFIG) },
                         onAnalytics = { selectTab(DashboardTab.ANALYTICS) },
                         onSetup = openSetup,
-                        onMore = { selectTab(DashboardTab.MORE) },
+                        onPresets = {
+                            pendingMoreTool = MoreTool.PRESETS
+                            selectTab(DashboardTab.MORE)
+                        },
+                        onSnapshots = {
+                            pendingMoreTool = MoreTool.SNAPSHOTS
+                            selectTab(DashboardTab.MORE)
+                        },
                         onRetry = accounts::loadWorkspace,
                         readAnalytics = { target, query -> accounts.readAnalytics(target.scope, query) },
+                        cachedOverview = activeScope?.let { homeOverviewCache[it] },
+                        onOverviewLoaded = { entries ->
+                            if (activeScope != null) {
+                                homeOverviewCache[activeScope] = entries
+                            }
+                        },
                     )
                 }
                 composable(DashboardTab.CONFIG.route) {
@@ -157,6 +176,7 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             stream = { accounts.streamLogs(profile.scope, it) },
                             downloadCsv = { accounts.downloadLogsCsv(profile.scope) },
                             clear = { accounts.clearLogs(profile.scope) },
+                            onAddDomainRule = { kind, domain -> accounts.addDomainRule(profile.scope, kind, domain) },
                         )
                     }
                 }
@@ -168,6 +188,12 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             onAccounts = selectProfile,
                             onSetup = openSetup,
                             onAbout = { navController.navigate(ABOUT) { launchSingleTop = true } },
+                            initialTool = pendingMoreTool,
+                            onInitialToolConsumed = { pendingMoreTool = null },
+                            onLocalDataCleared = {
+                                homeOverviewCache.clear()
+                                selectTab(DashboardTab.HOME)
+                            },
                         )
                     }
                 }

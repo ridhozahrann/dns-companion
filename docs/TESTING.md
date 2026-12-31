@@ -49,7 +49,7 @@ The standard build tasks are [documented in the README](../README.md#build). The
 
 On Windows with Temurin JDK 17, Android SDK Platform 37.0, and Build-Tools 36.0.0, the full Gradle check passed on 2026-12-31. Spotless passed, the host test reported one pass, and both the debug and instrumentation APKs assembled. The final offline lint run reported no issues. The preceding online run also reported available upgrades for pinned tool and library versions.
 
-The debug APK manifest confirmed the provisional package ID, minSdk 28, targetSdk 37, disabled backup and cleartext flags, and no Internet permission. The Compose test APK was built. Device execution and manual accessibility checks remain open.
+The Phase 0 debug APK manifest confirmed the provisional package ID, minSdk 28, targetSdk 37, disabled backup and cleartext flags, and no Internet permission. Phase 1 added the `INTERNET` permission strictly for HTTPS requests to the official NextDNS API (`api.nextdns.io`). The Compose test APK was built. Device execution and manual accessibility checks remain open.
 
 ## Phase 1 account and profile checks
 

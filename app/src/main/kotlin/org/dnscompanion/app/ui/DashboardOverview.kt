@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,7 +63,7 @@ private sealed interface OverviewState {
         val entries: List<AnalyticsEntry>,
     ) : OverviewState
 
-    data object Unavailable : OverviewState
+    data object Failed : OverviewState
 }
 
 @Composable
@@ -73,9 +74,12 @@ internal fun HomePage(
     onConfig: () -> Unit,
     onAnalytics: () -> Unit,
     onSetup: () -> Unit,
-    onMore: () -> Unit,
+    onPresets: () -> Unit,
+    onSnapshots: () -> Unit,
     onRetry: () -> Unit,
     readAnalytics: suspend (ProfileRef, AnalyticsQuery) -> AnalyticsPage,
+    cachedOverview: List<AnalyticsEntry>? = null,
+    onOverviewLoaded: (List<AnalyticsEntry>) -> Unit = {},
 ) {
     val account = state.workspace?.activeAccount
     val profile = state.selectedProfile
@@ -99,6 +103,8 @@ internal fun HomePage(
                     profile = profile,
                     readAnalytics = readAnalytics,
                     onViewAnalytics = onAnalytics,
+                    cachedEntries = cachedOverview,
+                    onLoaded = onOverviewLoaded,
                 )
                 GroupLabel(R.string.home_quick_actions)
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -132,7 +138,7 @@ internal fun HomePage(
                             iconRes = R.drawable.ic_ui_presets,
                             containerColor = MaterialTheme.colorScheme.secondaryContainer,
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            onClick = onMore,
+                            onClick = onPresets,
                             modifier = Modifier.weight(1f),
                         )
                         QuickActionTile(
@@ -140,7 +146,7 @@ internal fun HomePage(
                             iconRes = R.drawable.ic_ui_snapshot,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            onClick = onMore,
+                            onClick = onSnapshots,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -221,13 +227,24 @@ private fun WelcomeHeroCard(
 }
 
 @Composable
-private fun QuickOverviewCard(
+internal fun QuickOverviewCard(
     profile: ProfileRef,
     readAnalytics: suspend (ProfileRef, AnalyticsQuery) -> AnalyticsPage,
     onViewAnalytics: () -> Unit,
+    cachedEntries: List<AnalyticsEntry>? = null,
+    onLoaded: (List<AnalyticsEntry>) -> Unit = {},
 ) {
-    var overview by remember(profile.scope) { mutableStateOf<OverviewState>(OverviewState.Loading) }
-    LaunchedEffect(profile.scope) {
+    var refreshKey by remember(profile.scope) { mutableIntStateOf(0) }
+    var overview by remember(profile.scope) {
+        mutableStateOf<OverviewState>(
+            if (cachedEntries != null) OverviewState.Ready(cachedEntries) else OverviewState.Loading,
+        )
+    }
+    LaunchedEffect(profile.scope, refreshKey) {
+        if (refreshKey == 0 && cachedEntries != null) {
+            overview = OverviewState.Ready(cachedEntries)
+            return@LaunchedEffect
+        }
         overview = OverviewState.Loading
         val now = Instant.now()
         val query =
@@ -238,9 +255,11 @@ private fun QuickOverviewCard(
             )
         overview =
             try {
-                OverviewState.Ready(readAnalytics(profile, query).entries)
+                val entries = readAnalytics(profile, query).entries
+                onLoaded(entries)
+                OverviewState.Ready(entries)
             } catch (_: AccountFailure) {
-                OverviewState.Unavailable
+                OverviewState.Failed
             }
     }
     val locale = LocalConfiguration.current.locales[0]
@@ -271,12 +290,22 @@ private fun QuickOverviewCard(
         }
         when (val current = overview) {
             OverviewState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-            OverviewState.Unavailable -> {
-                Text(
-                    text = noData,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            OverviewState.Failed -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_overview_error),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { refreshKey++ }) {
+                        Text(stringResource(R.string.retry))
+                    }
+                }
             }
             is OverviewState.Ready -> {
                 val counts = current.entries.mapNotNull { it.queries }

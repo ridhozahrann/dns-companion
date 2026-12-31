@@ -94,6 +94,7 @@ data class AccountsUiState(
     val profileNotice: ProfileNotice? = null,
     val removeAccountTarget: AccountRef? = null,
     val accountRemovedNotice: Boolean = false,
+    val localDataClearedNotice: Boolean = false,
 ) {
     val activeProfiles get() = profiles?.takeIf { it.accountId == workspace?.activeAccountId }
     val selectedProfile
@@ -679,9 +680,35 @@ class AccountsViewModel(
                     profileDialog = null,
                     profileNotice = null,
                     accountRemovedNotice = true,
+                    localDataClearedNotice = false,
                 )
             }
             updated.activeAccountId?.let(::loadProfiles)
+        }
+    }
+
+    fun clearAllLocalData(onCleared: () -> Unit = {}) {
+        if (state.value.busy) return
+        profileJob?.cancel()
+        runLocal {
+            val cleared = repository.clearAllLocalData()
+            snapshots?.clearAll()
+            mutableState.update {
+                it.copy(
+                    workspace = cleared,
+                    profiles = null,
+                    loadingProfiles = false,
+                    adding = false,
+                    error = null,
+                    formError = null,
+                    removeAccountTarget = null,
+                    profileDialog = null,
+                    profileNotice = null,
+                    accountRemovedNotice = false,
+                    localDataClearedNotice = true,
+                )
+            }
+            onCleared()
         }
     }
 

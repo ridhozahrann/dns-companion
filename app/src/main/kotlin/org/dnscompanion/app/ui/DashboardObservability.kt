@@ -23,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -53,7 +55,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -68,6 +72,7 @@ import org.dnscompanion.app.accounts.domain.AnalyticsDimension
 import org.dnscompanion.app.accounts.domain.AnalyticsEntry
 import org.dnscompanion.app.accounts.domain.AnalyticsPage
 import org.dnscompanion.app.accounts.domain.AnalyticsQuery
+import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.LiveLogBuffer
 import org.dnscompanion.app.accounts.domain.LogEntry
 import org.dnscompanion.app.accounts.domain.LogPage
@@ -76,10 +81,14 @@ import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
 import org.dnscompanion.app.accounts.ui.AccountErrorText
 import org.dnscompanion.app.accounts.ui.ClearLogsDialog
+import org.dnscompanion.app.accounts.ui.SettingUpdateOutcome
 import java.io.IOException
+import java.text.DateFormat
 import java.text.NumberFormat
 import java.time.Instant
+import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
+import java.util.Date
 
 private enum class AnalyticsRange(
     val hours: Long,
@@ -334,6 +343,7 @@ internal fun LogsTab(
     stream: (String?) -> Flow<LogEntry>,
     downloadCsv: suspend () -> String,
     clear: suspend () -> Unit,
+    onAddDomainRule: (suspend (DomainListKind, String) -> SettingUpdateOutcome)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -456,6 +466,18 @@ internal fun LogsTab(
                         modifier = Modifier.size(20.dp),
                     )
                 },
+                trailingIcon =
+                    if (search.isNotEmpty() && canFilter) {
+                        {
+                            TextButton(onClick = { search = "" }) {
+                                Text(stringResource(R.string.clear_search))
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { if (canFilter) load(newQuery()) }),
                 singleLine = true,
                 enabled = canFilter,
                 shape = RoundedCornerShape(16.dp),
@@ -596,7 +618,17 @@ internal fun LogsTab(
     val activeDetail = selectedEntry
     if (activeDetail != null) {
         ModalBottomSheet(onDismissRequest = { selectedEntry = null }) {
-            LogDetailSheetContent(entry = activeDetail, onClose = { selectedEntry = null })
+            LogDetailSheetContent(
+                entry = activeDetail,
+                canEdit = profile.role.canEditConfiguration() && onAddDomainRule != null,
+                onAddRule =
+                    if (onAddDomainRule != null) {
+                        { kind, domain -> onAddDomainRule(kind, domain) }
+                    } else {
+                        null
+                    },
+                onClose = { selectedEntry = null },
+            )
         }
     }
 
@@ -678,7 +710,12 @@ private fun LogRow(
             ) {
                 Text(
                     text = entry.domain ?: stringResource(R.string.logs_domain_unavailable),
-                    style = MaterialTheme.typography.titleSmall,
+                    style =
+                        if (entry.domain != null) {
+                            MaterialTheme.typography.titleSmall.copy(fontFamily = FontFamily.Monospace)
+                        } else {
+                            MaterialTheme.typography.titleSmall
+                        },
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f).padding(end = 8.dp),
                     maxLines = 2,
@@ -703,7 +740,7 @@ private fun LogRow(
                 )
             }
             Text(
-                text = entry.timestamp,
+                text = formatLogTimestamp(entry.timestamp),
                 style = MaterialTheme.typography.labelSmall.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -712,12 +749,34 @@ private fun LogRow(
 }
 
 @Composable
+private fun formatLogTimestamp(raw: String): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return remember(raw, locale) {
+        try {
+            val instant = Instant.parse(raw)
+            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale).format(Date.from(instant))
+        } catch (_: DateTimeParseException) {
+            raw
+        }
+    }
+}
+
+@Composable
 private fun LogDetailSheetContent(
     entry: LogEntry,
+    canEdit: Boolean = false,
+    onAddRule: (suspend (DomainListKind, String) -> SettingUpdateOutcome)? = null,
     onClose: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     val knownStatus = LogStatus.entries.firstOrNull { it.parameter != null && it.parameter == entry.status }
     val statusLabel = if (knownStatus == null) entry.status else stringResource(knownStatus.label)
+    var pendingRule by remember(entry) { mutableStateOf<DomainListKind?>(null) }
+    var savingRule by remember(entry) { mutableStateOf(false) }
+    var ruleNotice by remember(entry) { mutableStateOf<Int?>(null) }
+    var ruleError by remember(entry) { mutableStateOf<AccountError?>(null) }
+    val domainValue = entry.domain?.takeIf { it.isNotBlank() }
+
     Column(
         modifier =
             Modifier
@@ -731,19 +790,23 @@ private fun LogDetailSheetContent(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
         )
-        DetailField(R.string.logs_detail_domain, entry.domain ?: stringResource(R.string.logs_domain_unavailable))
+        DetailField(
+            R.string.logs_detail_domain,
+            domainValue ?: stringResource(R.string.logs_domain_unavailable),
+            monospace = domainValue != null,
+        )
         if (!entry.root.isNullOrBlank()) {
-            DetailField(R.string.logs_detail_root, entry.root)
+            DetailField(R.string.logs_detail_root, entry.root, monospace = true)
         }
         if (!statusLabel.isNullOrBlank()) {
             DetailField(R.string.logs_detail_status, statusLabel)
         }
-        DetailField(R.string.logs_detail_time, entry.timestamp)
+        DetailField(R.string.logs_detail_time, formatLogTimestamp(entry.timestamp))
         if (!entry.deviceName.isNullOrBlank()) {
             DetailField(R.string.logs_detail_device, entry.deviceName)
         }
         if (!entry.clientIp.isNullOrBlank()) {
-            DetailField(R.string.logs_detail_client_ip, entry.clientIp)
+            DetailField(R.string.logs_detail_client_ip, entry.clientIp, monospace = true)
         }
         if (!entry.protocol.isNullOrBlank()) {
             DetailField(R.string.logs_detail_protocol, entry.protocol)
@@ -756,6 +819,101 @@ private fun LogDetailSheetContent(
         }
         if (entry.reasons.isNotEmpty()) {
             DetailField(R.string.logs_detail_reasons, entry.reasons.joinToString("\n"))
+        }
+        if (canEdit && onAddRule != null && domainValue != null) {
+            if (savingRule) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val currentNotice = ruleNotice
+            if (currentNotice != null) {
+                Text(stringResource(currentNotice), color = MaterialTheme.colorScheme.primary)
+            }
+            val currentError = ruleError
+            if (currentError != null) {
+                AccountErrorText(currentError)
+            }
+            val confirmKind = pendingRule
+            if (confirmKind == null) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            ruleNotice = null
+                            ruleError = null
+                            pendingRule = DomainListKind.ALLOWLIST
+                        },
+                        enabled = !savingRule,
+                    ) {
+                        Text(stringResource(R.string.logs_quick_allow))
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            ruleNotice = null
+                            ruleError = null
+                            pendingRule = DomainListKind.DENYLIST
+                        },
+                        enabled = !savingRule,
+                    ) {
+                        Text(stringResource(R.string.logs_quick_deny))
+                    }
+                }
+            } else {
+                DashboardSectionCard(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    contentPadding = 12.dp,
+                ) {
+                    val listName =
+                        stringResource(
+                            if (confirmKind == DomainListKind.ALLOWLIST) R.string.config_allowlist else R.string.config_denylist,
+                        )
+                    Text(
+                        stringResource(R.string.logs_quick_rule_warning, domainValue, listName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                pendingRule = null
+                                savingRule = true
+                                ruleNotice = null
+                                ruleError = null
+                                scope.launch {
+                                    try {
+                                        when (val result = onAddRule(confirmKind, domainValue)) {
+                                            is SettingUpdateOutcome.Updated ->
+                                                ruleNotice =
+                                                    if (result.verified) {
+                                                        R.string.config_setting_verified
+                                                    } else {
+                                                        R.string.config_setting_unverified
+                                                    }
+                                            SettingUpdateOutcome.Unverified -> ruleNotice = R.string.config_setting_unverified
+                                            is SettingUpdateOutcome.Failed -> ruleError = result.error
+                                        }
+                                    } finally {
+                                        savingRule = false
+                                    }
+                                }
+                            },
+                            enabled = !savingRule,
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (confirmKind == DomainListKind.ALLOWLIST) {
+                                        R.string.logs_quick_rule_confirm_allow
+                                    } else {
+                                        R.string.logs_quick_rule_confirm_deny
+                                    },
+                                ),
+                            )
+                        }
+                        TextButton(onClick = { pendingRule = null }, enabled = !savingRule) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                    }
+                }
+            }
         }
         FilledTonalButton(
             onClick = onClose,
@@ -770,6 +928,7 @@ private fun LogDetailSheetContent(
 private fun DetailField(
     @StringRes labelRes: Int,
     value: String,
+    monospace: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
@@ -779,7 +938,12 @@ private fun DetailField(
         )
         Text(
             value,
-            style = MaterialTheme.typography.bodyMedium,
+            style =
+                if (monospace) {
+                    MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
+                } else {
+                    MaterialTheme.typography.bodyMedium
+                },
             color = MaterialTheme.colorScheme.onSurface,
         )
         HorizontalDivider(

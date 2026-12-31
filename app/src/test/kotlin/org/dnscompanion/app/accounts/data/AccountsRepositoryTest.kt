@@ -779,6 +779,12 @@ class AccountsRepositoryTest {
             return snapshot
         }
 
+        override fun clearAll(): AccountWorkspace {
+            savedKeys.clear()
+            snapshot = AccountWorkspace()
+            return snapshot
+        }
+
         override fun select(scope: ProfileScope): AccountWorkspace {
             check(snapshot.activeAccountId == scope.accountId)
             snapshot =
@@ -810,4 +816,17 @@ class AccountsRepositoryTest {
             accessibleProfiles: Set<ProfileId>,
         ) = Unit
     }
+
+    @Test
+    fun clearAllLocalDataRemovesAllAccountsAndKeys() =
+        runTest {
+            val store = MemoryStore()
+            val repository = AccountsRepository(store, RecordingApi(), StandardTestDispatcher(testScheduler))
+            store.add(AccountRef(AccountId("a1"), "Home", Instant.EPOCH, Instant.EPOCH, ProfileId("p1")), ApiKey("fake-1"))
+            store.add(AccountRef(AccountId("a2"), "Work", Instant.EPOCH, Instant.EPOCH, ProfileId("p2")), ApiKey("fake-2"))
+            val cleared = repository.clearAllLocalData()
+            assertTrue(cleared.accounts.isEmpty())
+            assertNull(cleared.activeAccountId)
+            assertTrue(store.savedKeys.isEmpty())
+        }
 }

@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +56,7 @@ import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.SharingDialog
 import org.dnscompanion.app.accounts.ui.SnapshotsDialog
 
-private enum class MoreTool(
+internal enum class MoreTool(
     @get:StringRes val label: Int,
     @get:StringRes val description: Int,
     @get:DrawableRes val icon: Int,
@@ -74,11 +75,24 @@ internal fun MorePage(
     onAccounts: () -> Unit,
     onSetup: () -> Unit,
     onAbout: () -> Unit,
+    initialTool: MoreTool? = null,
+    onInitialToolConsumed: () -> Unit = {},
+    onLocalDataCleared: () -> Unit = {},
 ) {
     val profile = state.selectedProfile
     val account = state.workspace?.activeAccount
     val profiles = state.activeProfiles?.profiles.orEmpty()
     var selectedTool by remember { mutableStateOf<MoreTool?>(null) }
+    var confirmClearAll by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialTool, profile) {
+        if (initialTool != null && profile != null) {
+            selectedTool = initialTool
+            onInitialToolConsumed()
+        } else if (initialTool != null && !state.loadingProfiles) {
+            onInitialToolConsumed()
+        }
+    }
 
     Column(
         Modifier
@@ -170,7 +184,55 @@ internal fun MorePage(
                 iconContentColor = MaterialTheme.colorScheme.onSurface,
                 onClick = onAbout,
             )
+            if (state.workspace?.accounts?.isNotEmpty() == true) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+                CategoryRowItem(
+                    iconRes = R.drawable.ic_ui_denylist,
+                    title = stringResource(R.string.clear_all_local_data),
+                    subtitle = stringResource(R.string.more_desc_clear_all),
+                    enabled = !state.busy,
+                    iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                    iconContentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    onClick = { confirmClearAll = true },
+                )
+            }
         }
+        if (state.localDataClearedNotice) {
+            DashboardSectionCard(contentPadding = 12.dp) {
+                Text(
+                    stringResource(R.string.clear_all_local_data_done),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { if (!state.busy) confirmClearAll = false },
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(stringResource(R.string.clear_all_local_data_title)) },
+            text = { Text(stringResource(R.string.clear_all_local_data_warning)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmClearAll = false
+                        accounts.clearAllLocalData(onCleared = onLocalDataCleared)
+                    },
+                    enabled = !state.busy,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text(stringResource(R.string.clear_all_local_data_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearAll = false }, enabled = !state.busy) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
     val activeTool = selectedTool
     if (activeTool != null) {

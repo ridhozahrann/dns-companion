@@ -142,6 +142,13 @@ internal class SnapshotsFile(
             }
         }
 
+    override suspend fun clearAll() =
+        withContext(io) {
+            synchronized(this@SnapshotsFile) {
+                writeDocument(SnapshotsDocument())
+            }
+        }
+
     private fun aad(entry: SavedSnapshot): String =
         "dns-companion/snapshot/v${entry.schemaVersion}/${entry.accountId}/${entry.profileId}/${entry.snapshotId}"
 

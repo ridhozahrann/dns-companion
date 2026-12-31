@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <resources>
     <style name="Theme.DnsCompanion" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#111318</item>
+        <item name="android:windowBackground">#101318</item>
     </style>
 </resources>

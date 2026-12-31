@@ -5,6 +5,25 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+### Added
+- `Clear all local data` option in `More` with explicit confirmation (clears saved keys, selections, and snapshots atomically).
+- Quick `Allow domain` / `Deny domain` actions inside the `Logs` query detail bottom sheet (with role check and inline confirmation warning).
+- Light in-memory cache and distinct error + `Retry` state for the Home 24-hour overview card.
+- Direct deep-links from Home `Presets` and `Snapshots` quick actions into their respective tools.
+
+### Changed
+- Polished Config detail screens (`DomainListsUi` with Material 3 `Switch` and monospace domains, `DnsRewritesUi` cards and monospace hostnames/answers, `ParentalControlsUi` `FlowRow` and error-colored remove actions).
+- Formatted log timestamps to device local time, added keyboard Search action and Clear button on `Logs`, made radio labels full-width selectable in `SharingDialog`, upgraded primary dialog actions to `FilledTonalButton`, and synced `themes.xml` window backgrounds.
+- Bounded streaming read caps on log CSV downloads (10 MiB) and SAF JSON imports (`MAX_BACKUP_BYTES`) to prevent out-of-memory crashes.
+- Separated `okhttp` version reference from `mockWebServer` in `gradle/libs.versions.toml`.
+
+## [0.3.0] - 2026-12-31
+
+- Hybrid Material 3 Expressive redesign across `Home`, `Config`, `Analytics`, `Logs`, `More`, `Accounts`, `Private DNS setup`, and `About`.
+- Added 20 original stroke-based vector drawables (`ic_ui_*.xml`), `DesignComponents.kt`, custom `DnsTypography` with tabular numerals, and updated light/dark palettes (Dynamic Color supported on Android 12+).
+- Moved `Config` to a Category Hub → Category Detail flow with live summary subtitles and `BackHandler`.
+- Added single-row horizontal filter chips, KPI summary cards, proportional bars in `Analytics`, semantic status pills, and tap-to-open query detail bottom sheet in `Logs`.
+
 ## [0.2.0] - 2026-12-31
 
 - Organize the Android app into Home, Config, Analytics, Logs, and More tabs. Group account management and profile tools under More and stop live logs when leaving the tab or putting the app in the background.

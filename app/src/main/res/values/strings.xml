@@ -392,4 +392,18 @@
     <string name="more_desc_bulk">Apply a preset across multiple profiles</string>
     <string name="more_desc_sharing">Manage shared members and invitations</string>
     <string name="more_desc_about">Privacy stance and app information</string>
+    <string name="clear_search">Clear search</string>
+    <string name="home_overview_error">Could not load 24-hour overview.</string>
+    <string name="logs_quick_allow">Allow domain</string>
+    <string name="logs_quick_deny">Deny domain</string>
+    <string name="logs_quick_rule_warning">This immediately adds %1$s to the profile\'s %2$s on NextDNS.</string>
+    <string name="logs_quick_rule_confirm_allow">Add to allowlist</string>
+    <string name="logs_quick_rule_confirm_deny">Add to denylist</string>
+    <string name="clear_all_local_data">Clear all local data</string>
+    <string name="more_desc_clear_all">Remove all saved keys, selections, and snapshots from this device</string>
+    <string name="clear_all_local_data_title">Clear all local data?</string>
+    <string name="clear_all_local_data_warning">This removes every saved API key, profile selection, and local snapshot from this device. Your NextDNS accounts and profiles are not changed, and files you exported outside the app remain where you saved them.</string>
+    <string name="clear_all_local_data_confirm">Clear local data</string>
+    <string name="clear_all_local_data_done">All local data cleared from this device.</string>
+    <string name="error_file_too_large">The selected file or response exceeds the safe size limit.</string>
 </resources>
