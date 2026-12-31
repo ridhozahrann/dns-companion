@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
@@ -38,6 +41,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileRef
@@ -57,11 +61,20 @@ internal fun ProfileDetailsScreen(
     onRefresh: () -> Unit,
     onBack: () -> Unit,
     pendingSetting: ProfileSetting? = null,
+    busyAction: Boolean = false,
     @StringRes settingNotice: Int? = null,
     settingError: AccountError? = null,
+    blocklistCatalog: CatalogState = CatalogState.Idle,
+    nativeCatalog: CatalogState = CatalogState.Idle,
     onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)? = null,
+    onTogglePrivacy: ((ProfileSetting, Boolean) -> Unit)? = null,
+    onLoadCatalog: ((PrivacyCatalogKind) -> Unit)? = null,
+    onAddPrivacyItem: ((PrivacyCatalogKind, String) -> Unit)? = null,
+    onRemovePrivacyItem: ((PrivacyCatalogKind, String) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
+    var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
+    val isBusy = pendingSetting != null || busyAction
     val ready = state as? ProfileDetailsState.Ready
     val configuration = ready?.details?.configuration
     LazyColumn(
@@ -86,7 +99,7 @@ internal fun ProfileDetailsScreen(
                 if (!profile.role.canEditConfiguration()) {
                     Text(stringResource(R.string.config_read_only_notice))
                 }
-                if (pendingSetting != null) {
+                if (isBusy) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(
                         stringResource(R.string.config_setting_saving),
@@ -131,12 +144,44 @@ internal fun ProfileDetailsScreen(
                 config = configuration,
                 profileRole = profile.role,
                 expanded = expanded,
-                pendingSetting = pendingSetting,
+                isBusy = isBusy,
+                blocklistCatalog = blocklistCatalog,
+                nativeCatalog = nativeCatalog,
                 onToggleSecurity = onToggleSecurity,
+                onTogglePrivacy = onTogglePrivacy,
+                onOpenPicker = { kind ->
+                    pickerKind = kind
+                    val catalog = if (kind == PrivacyCatalogKind.BLOCKLISTS) blocklistCatalog else nativeCatalog
+                    if (catalog is CatalogState.Idle || catalog is CatalogState.Failed) {
+                        onLoadCatalog?.invoke(kind)
+                    }
+                },
+                onRemovePrivacyItem = onRemovePrivacyItem,
             ) { section ->
                 expanded = if (section in expanded) expanded - section else expanded + section
             }
         }
+    }
+    val activePicker = pickerKind
+    if (activePicker != null && configuration != null && onAddPrivacyItem != null) {
+        val selectedIds =
+            when (activePicker) {
+                PrivacyCatalogKind.BLOCKLISTS -> configuration.blocklists.orEmpty()
+                PrivacyCatalogKind.NATIVES -> configuration.nativeProtections.orEmpty()
+            }.toSet()
+        val catalog = if (activePicker == PrivacyCatalogKind.BLOCKLISTS) blocklistCatalog else nativeCatalog
+        PrivacyCatalogPickerDialog(
+            kind = activePicker,
+            state = catalog,
+            selectedIds = selectedIds,
+            busy = isBusy,
+            onRetry = { onLoadCatalog?.invoke(activePicker) },
+            onAdd = { entryId ->
+                pickerKind = null
+                onAddPrivacyItem(activePicker, entryId)
+            },
+            onDismiss = { pickerKind = null },
+        )
     }
 }
 
@@ -144,8 +189,13 @@ private fun LazyListScope.configurationSections(
     config: ProfileConfiguration,
     profileRole: ProfileRole,
     expanded: Set<Int>,
-    pendingSetting: ProfileSetting?,
+    isBusy: Boolean,
+    blocklistCatalog: CatalogState,
+    nativeCatalog: CatalogState,
     onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)?,
+    onTogglePrivacy: ((ProfileSetting, Boolean) -> Unit)?,
+    onOpenPicker: (PrivacyCatalogKind) -> Unit,
+    onRemovePrivacyItem: ((PrivacyCatalogKind, String) -> Unit)?,
     onToggle: (Int) -> Unit,
 ) {
     ProfileGroup.entries.forEach { group ->
@@ -164,16 +214,18 @@ private fun LazyListScope.configurationSections(
                 }
                 items(ProfileSetting.entries.filter { it.group == group }) { setting ->
                     val current = config.settings[setting]
-                    if (group == ProfileGroup.SECURITY &&
-                        profileRole.canEditConfiguration() &&
-                        current != null &&
-                        onToggleSecurity != null
-                    ) {
-                        SecuritySwitchRow(
+                    val toggle =
+                        when (group) {
+                            ProfileGroup.SECURITY -> onToggleSecurity
+                            ProfileGroup.PRIVACY -> onTogglePrivacy
+                            else -> null
+                        }
+                    if (profileRole.canEditConfiguration() && current != null && toggle != null) {
+                        SettingSwitchRow(
                             label = stringResource(setting.label()),
                             checked = current,
-                            enabled = pendingSetting == null,
-                            onCheckedChange = { onToggleSecurity(setting, it) },
+                            enabled = !isBusy,
+                            onCheckedChange = { toggle(setting, it) },
                         )
                     } else {
                         ValueRow(stringResource(setting.label()), flagLabel(current))
@@ -182,8 +234,29 @@ private fun LazyListScope.configurationSections(
                 when (group) {
                     ProfileGroup.SECURITY -> Unit
                     ProfileGroup.PRIVACY -> {
-                        values(R.string.config_blocklists, config.blocklists)
-                        values(R.string.config_native, config.nativeProtections)
+                        val canEdit = profileRole.canEditConfiguration()
+                        privacyCatalogSection(
+                            title = R.string.config_blocklists,
+                            addLabel = R.string.config_privacy_add_blocklist,
+                            kind = PrivacyCatalogKind.BLOCKLISTS,
+                            selectedIds = config.blocklists,
+                            catalog = blocklistCatalog,
+                            editable = canEdit && onRemovePrivacyItem != null,
+                            isBusy = isBusy,
+                            onOpenPicker = onOpenPicker,
+                            onRemove = onRemovePrivacyItem,
+                        )
+                        privacyCatalogSection(
+                            title = R.string.config_native,
+                            addLabel = R.string.config_privacy_add_native,
+                            kind = PrivacyCatalogKind.NATIVES,
+                            selectedIds = config.nativeProtections,
+                            catalog = nativeCatalog,
+                            editable = canEdit && onRemovePrivacyItem != null,
+                            isBusy = isBusy,
+                            onOpenPicker = onOpenPicker,
+                            onRemove = onRemovePrivacyItem,
+                        )
                     }
                     ProfileGroup.PARENTAL -> {
                         rules(R.string.config_services, config.parentalServices, showRecreation = true)
@@ -338,7 +411,7 @@ private fun ValueRow(
 }
 
 @Composable
-private fun SecuritySwitchRow(
+private fun SettingSwitchRow(
     label: String,
     checked: Boolean,
     enabled: Boolean,
@@ -353,6 +426,146 @@ private fun SecuritySwitchRow(
                 onCheckedChange = onCheckedChange,
                 enabled = enabled,
             )
+        },
+    )
+}
+
+private fun LazyListScope.privacyCatalogSection(
+    @StringRes title: Int,
+    @StringRes addLabel: Int,
+    kind: PrivacyCatalogKind,
+    selectedIds: List<String>?,
+    catalog: CatalogState,
+    editable: Boolean,
+    isBusy: Boolean,
+    onOpenPicker: (PrivacyCatalogKind) -> Unit,
+    onRemove: ((PrivacyCatalogKind, String) -> Unit)?,
+) {
+    subsection(title)
+    val catalogMap = (catalog as? CatalogState.Ready)?.entries?.associateBy { it.id }
+    when {
+        selectedIds == null -> emptyRow(R.string.configuration_unavailable)
+        selectedIds.isEmpty() -> emptyRow(R.string.config_no_entries)
+        else ->
+            items(selectedIds) { id ->
+                val entry = catalogMap?.get(id)
+                val headline = entry?.name ?: id
+                val supporting =
+                    when {
+                        entry?.name != null && entry.name != id -> id
+                        catalogMap != null && entry == null -> stringResource(R.string.config_privacy_unknown_entry)
+                        else -> null
+                    }
+                ListItem(
+                    headlineContent = { Text(headline) },
+                    supportingContent =
+                        if (supporting != null) {
+                            { Text(supporting) }
+                        } else {
+                            null
+                        },
+                    trailingContent =
+                        if (editable && onRemove != null) {
+                            {
+                                TextButton(
+                                    onClick = { onRemove(kind, id) },
+                                    enabled = !isBusy,
+                                ) {
+                                    Text(stringResource(R.string.config_privacy_remove))
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                )
+            }
+    }
+    if (editable) {
+        item {
+            TextButton(
+                onClick = { onOpenPicker(kind) },
+                enabled = !isBusy,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            ) {
+                Text(stringResource(addLabel))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyCatalogPickerDialog(
+    kind: PrivacyCatalogKind,
+    state: CatalogState,
+    selectedIds: Set<String>,
+    busy: Boolean,
+    onRetry: () -> Unit,
+    onAdd: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val title =
+        when (kind) {
+            PrivacyCatalogKind.BLOCKLISTS -> R.string.config_privacy_add_blocklist
+            PrivacyCatalogKind.NATIVES -> R.string.config_privacy_add_native
+        }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                when (state) {
+                    CatalogState.Idle, CatalogState.Loading -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(stringResource(R.string.config_catalog_loading))
+                    }
+                    is CatalogState.Failed -> {
+                        Text(stringResource(R.string.config_catalog_unavailable))
+                        AccountErrorText(state.error)
+                        TextButton(onClick = onRetry, enabled = !busy) {
+                            Text(stringResource(R.string.retry))
+                        }
+                    }
+                    is CatalogState.Ready -> {
+                        val available = state.entries.filterNot { it.id in selectedIds }
+                        if (available.isEmpty()) {
+                            Text(stringResource(R.string.config_catalog_all_added))
+                        } else {
+                            available.forEach { entry ->
+                                ListItem(
+                                    headlineContent = { Text(entry.name ?: entry.id) },
+                                    supportingContent =
+                                        when {
+                                            entry.description != null -> {
+                                                { Text(entry.description) }
+                                            }
+                                            entry.name != null && entry.name != entry.id -> {
+                                                { Text(entry.id) }
+                                            }
+                                            else -> null
+                                        },
+                                    trailingContent = {
+                                        TextButton(
+                                            onClick = { onAdd(entry.id) },
+                                            enabled = !busy,
+                                        ) {
+                                            Text(stringResource(R.string.config_catalog_add))
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
         },
     )
 }

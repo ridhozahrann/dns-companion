@@ -102,6 +102,14 @@ class GetActiveProfileDetails(
     suspend operator fun invoke(scope: ProfileScope): ProfileDetails = repository.readConfiguration(scope)
 }
 
+enum class PrivacyCatalogKind { BLOCKLISTS, NATIVES }
+
+data class CatalogEntry(
+    val id: String,
+    val name: String? = null,
+    val description: String? = null,
+)
+
 class UpdateSecuritySetting(
     private val repository: AccountRepository,
 ) {
@@ -112,5 +120,47 @@ class UpdateSecuritySetting(
     ): SettingUpdateResult {
         if (setting.group != ProfileGroup.SECURITY) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
         return repository.updateSecuritySetting(scope, setting, enabled)
+    }
+}
+
+class UpdatePrivacySetting(
+    private val repository: AccountRepository,
+) {
+    suspend operator fun invoke(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult {
+        if (setting.group != ProfileGroup.PRIVACY) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        return repository.updatePrivacySetting(scope, setting, enabled)
+    }
+}
+
+class ManagePrivacyCatalog(
+    private val repository: AccountRepository,
+) {
+    suspend fun load(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+    ): List<CatalogEntry> = repository.loadPrivacyCatalog(scope, kind)
+
+    suspend fun add(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+        entryId: String,
+    ): SettingUpdateResult = repository.addPrivacyCatalogItem(scope, kind, validateEntryId(entryId))
+
+    suspend fun remove(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+        entryId: String,
+    ): SettingUpdateResult = repository.removePrivacyCatalogItem(scope, kind, validateEntryId(entryId))
+
+    private fun validateEntryId(input: String): String {
+        val id = input.trim()
+        if (id.isEmpty() || id == "." || id == ".." || id.any { it.isISOControl() }) {
+            throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        }
+        return id
     }
 }

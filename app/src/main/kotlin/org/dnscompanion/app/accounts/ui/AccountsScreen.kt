@@ -361,6 +361,7 @@ internal fun AccountErrorText(error: AccountError) {
             AccountError.PROFILE_CHANGED -> R.string.error_profile_changed
             AccountError.PROFILE_NAME_INVALID -> R.string.error_profile_name
             AccountError.DUPLICATE_PROFILE_NAME -> R.string.error_duplicate_profile_name
+            AccountError.DUPLICATE_ENTRY -> R.string.error_duplicate_entry
             AccountError.PROFILE_WRITE_REJECTED -> R.string.error_profile_write_rejected
             AccountError.RATE_LIMITED -> R.string.error_rate_limited
             AccountError.NETWORK -> R.string.error_network

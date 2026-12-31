@@ -10,6 +10,8 @@ import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
+import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileId
@@ -163,6 +165,35 @@ class AccountsRepositoryTest {
             assertEquals(listOf("security", "security"), api.writes)
         }
 
+    @Test
+    fun privacyCatalogAddAndRemovePreserveOtherSelectionsAndVerify() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            api.blocklists.add("nextdns-recommended")
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val scope = ProfileScope(id, ProfileId("privacy-profile"))
+            api.profiles = listOf(ProfileRef(scope, "Home", ProfileRole.OWNER))
+            repository.selectProfile(scope)
+
+            val toggled = repository.updatePrivacySetting(scope, ProfileSetting.DISGUISED_TRACKERS, true)
+            assertTrue(toggled.verified)
+            assertEquals(true, toggled.details?.configuration?.settings?.get(ProfileSetting.DISGUISED_TRACKERS))
+
+            api.disconnectAfterWrite = true
+            val added = repository.addPrivacyCatalogItem(scope, PrivacyCatalogKind.BLOCKLISTS, "oisd")
+            assertTrue(added.verified)
+            assertEquals(listOf("nextdns-recommended", "oisd"), added.details?.configuration?.blocklists)
+            assertEquals(listOf("privacy", "catalog-add"), api.writes)
+
+            api.disconnectAfterWrite = false
+            val removed = repository.removePrivacyCatalogItem(scope, PrivacyCatalogKind.BLOCKLISTS, "oisd")
+            assertTrue(removed.verified)
+            assertEquals(listOf("nextdns-recommended"), removed.details?.configuration?.blocklists)
+            assertEquals(listOf("privacy", "catalog-add", "catalog-remove"), api.writes)
+        }
+
     private suspend fun rejected(action: suspend () -> Unit): AccountError =
         try {
             action()
@@ -245,6 +276,9 @@ class AccountsRepositoryTest {
         var profiles = emptyList<ProfileRef>()
         var configurationName: String? = null
         val securitySettings = mutableMapOf<ProfileSetting, Boolean>()
+        val blocklists = mutableListOf<String>()
+        val natives = mutableListOf<String>()
+        var catalogEntries = emptyList<CatalogEntry>()
         var disconnectAfterWrite = false
         val writes = mutableListOf<String>()
 
@@ -259,7 +293,13 @@ class AccountsRepositoryTest {
             credential: AccountCredential,
         ): ProfileConfiguration {
             detailRequests += scope to credential
-            return ProfileConfiguration(scope, name = configurationName, settings = securitySettings.toMap())
+            return ProfileConfiguration(
+                scope = scope,
+                name = configurationName,
+                settings = securitySettings.toMap(),
+                blocklists = blocklists.toList(),
+                nativeProtections = natives.toList(),
+            )
         }
 
         override suspend fun updateSecuritySetting(
@@ -271,6 +311,46 @@ class AccountsRepositoryTest {
             check(scope.accountId == credential.accountId)
             securitySettings[setting] = enabled
             written("security")
+        }
+
+        override suspend fun updatePrivacySetting(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            setting: ProfileSetting,
+            enabled: Boolean,
+        ) {
+            check(scope.accountId == credential.accountId)
+            securitySettings[setting] = enabled
+            written("privacy")
+        }
+
+        override suspend fun listPrivacyCatalog(
+            credential: AccountCredential,
+            kind: PrivacyCatalogKind,
+        ): List<CatalogEntry> = catalogEntries
+
+        override suspend fun addPrivacyCatalogItem(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: PrivacyCatalogKind,
+            entryId: String,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == PrivacyCatalogKind.BLOCKLISTS) blocklists else natives
+            if (entryId !in target) target += entryId
+            written("catalog-add")
+        }
+
+        override suspend fun removePrivacyCatalogItem(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: PrivacyCatalogKind,
+            entryId: String,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == PrivacyCatalogKind.BLOCKLISTS) blocklists else natives
+            target.remove(entryId)
+            written("catalog-remove")
         }
 
         override suspend fun createProfile(

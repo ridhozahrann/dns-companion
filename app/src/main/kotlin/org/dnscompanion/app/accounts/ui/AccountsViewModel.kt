@@ -17,9 +17,12 @@ import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
+import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectAccount
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
+import org.dnscompanion.app.accounts.domain.ManagePrivacyCatalog
 import org.dnscompanion.app.accounts.domain.ManageProfiles
+import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileEdit
@@ -28,6 +31,8 @@ import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.SettingUpdateResult
+import org.dnscompanion.app.accounts.domain.UpdatePrivacySetting
 import org.dnscompanion.app.accounts.domain.UpdateSecuritySetting
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
 
@@ -90,12 +95,28 @@ internal sealed interface SettingUpdateOutcome {
     ) : SettingUpdateOutcome
 }
 
+internal sealed interface CatalogState {
+    data object Idle : CatalogState
+
+    data object Loading : CatalogState
+
+    data class Ready(
+        val entries: List<CatalogEntry>,
+    ) : CatalogState
+
+    data class Failed(
+        val error: AccountError,
+    ) : CatalogState
+}
+
 class AccountsViewModel(
     private val repository: AccountRepository,
 ) : ViewModel() {
     private val connectAccount = ConnectAccount(repository)
     private val getActiveProfileDetails = GetActiveProfileDetails(repository)
     private val updateSecuritySetting = UpdateSecuritySetting(repository)
+    private val updatePrivacySetting = UpdatePrivacySetting(repository)
+    private val managePrivacyCatalog = ManagePrivacyCatalog(repository)
     private val manageProfiles = ManageProfiles(repository)
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
@@ -117,17 +138,56 @@ class AccountsViewModel(
         scope: ProfileScope,
         setting: ProfileSetting,
         enabled: Boolean,
-    ): SettingUpdateOutcome {
-        return try {
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateSecuritySetting(scope, setting, enabled) }
+
+    internal suspend fun updatePrivacy(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { updatePrivacySetting(scope, setting, enabled) }
+
+    internal suspend fun loadCatalog(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+    ): CatalogState =
+        try {
+            requireSelectedProfile(scope)
+            val entries = managePrivacyCatalog.load(scope, kind)
+            requireSelectedProfile(scope)
+            CatalogState.Ready(entries)
+        } catch (failure: AccountFailure) {
+            CatalogState.Failed(failure.error)
+        }
+
+    internal suspend fun addPrivacyItem(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+        entryId: String,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { managePrivacyCatalog.add(scope, kind, entryId) }
+
+    internal suspend fun removePrivacyItem(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+        entryId: String,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { managePrivacyCatalog.remove(scope, kind, entryId) }
+
+    private suspend fun executeSettingUpdate(
+        scope: ProfileScope,
+        action: suspend () -> SettingUpdateResult,
+    ): SettingUpdateOutcome =
+        try {
             requireSelectedProfile(scope)
             val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
-            if (!selected.role.canEditConfiguration()) return SettingUpdateOutcome.Failed(AccountError.FORBIDDEN)
-            val result = updateSecuritySetting(scope, setting, enabled)
-            requireSelectedProfile(scope)
-            if (result.details != null) {
-                SettingUpdateOutcome.Updated(result.details, result.verified)
+            if (!selected.role.canEditConfiguration()) {
+                SettingUpdateOutcome.Failed(AccountError.FORBIDDEN)
             } else {
-                SettingUpdateOutcome.Unverified
+                val result = action()
+                requireSelectedProfile(scope)
+                if (result.details != null) {
+                    SettingUpdateOutcome.Updated(result.details, result.verified)
+                } else {
+                    SettingUpdateOutcome.Unverified
+                }
             }
         } catch (failure: AccountFailure) {
             if (failure.error == AccountError.FORBIDDEN || failure.error == AccountError.PROFILE_UNAVAILABLE) {
@@ -135,7 +195,6 @@ class AccountsViewModel(
             }
             SettingUpdateOutcome.Failed(failure.error)
         }
-    }
 
     private fun requireSelectedProfile(scope: ProfileScope) {
         if (state.value.selectedScope != scope) throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)

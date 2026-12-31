@@ -17,6 +17,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
+import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
@@ -28,6 +30,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.ui.CatalogState
 import org.dnscompanion.app.accounts.ui.ProfileActionDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
@@ -189,5 +192,43 @@ class WelcomeNavigationTest {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(setting))
         compose.onNode(isToggleable()).performClick()
         compose.runOnIdle { assertEquals(listOf(ProfileSetting.THREAT_FEEDS to false), toggled) }
+    }
+
+    @Test
+    fun privacyDisplaysUnknownCatalogIdSafelyAndAllowsOwnerRemoval() {
+        val scope = ProfileScope(AccountId("synthetic-account"), ProfileId("synthetic-profile"))
+        val configuration =
+            ProfileConfiguration(
+                scope = scope,
+                name = "Owner fixture",
+                availableGroups = setOf(ProfileGroup.PRIVACY),
+                blocklists = listOf("custom-unknown-id"),
+            )
+        val removed = mutableListOf<Pair<PrivacyCatalogKind, String>>()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    ProfileDetailsScreen(
+                        profile = ProfileRef(scope, "Owner fixture", ProfileRole.OWNER),
+                        accountLabel = "Synthetic account",
+                        state = ProfileDetailsState.Ready(ProfileDetails(configuration, Instant.EPOCH)),
+                        onRefresh = {},
+                        onBack = {},
+                        blocklistCatalog = CatalogState.Ready(listOf(CatalogEntry("oisd", "OISD"))),
+                        onRemovePrivacyItem = { kind, entryId -> removed += kind to entryId },
+                    )
+                }
+            }
+        }
+
+        val privacy = compose.activity.getString(R.string.config_privacy)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(privacy))
+        compose.onNodeWithText(privacy).performClick()
+        val unknownNotice = compose.activity.getString(R.string.config_privacy_unknown_entry)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("custom-unknown-id"))
+        compose.onNodeWithText("custom-unknown-id").assertIsDisplayed()
+        compose.onNodeWithText(unknownNotice).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.config_privacy_remove)).performClick()
+        compose.runOnIdle { assertEquals(listOf(PrivacyCatalogKind.BLOCKLISTS to "custom-unknown-id"), removed) }
     }
 }

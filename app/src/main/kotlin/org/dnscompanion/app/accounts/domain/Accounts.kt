@@ -70,6 +70,7 @@ enum class AccountError {
     PROFILE_CHANGED,
     PROFILE_NAME_INVALID,
     DUPLICATE_PROFILE_NAME,
+    DUPLICATE_ENTRY,
     PROFILE_WRITE_REJECTED,
     RATE_LIMITED,
     NETWORK,
@@ -105,6 +106,29 @@ interface AccountRepository {
         scope: ProfileScope,
         setting: ProfileSetting,
         enabled: Boolean,
+    ): SettingUpdateResult
+
+    suspend fun updatePrivacySetting(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult
+
+    suspend fun loadPrivacyCatalog(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+    ): List<CatalogEntry>
+
+    suspend fun addPrivacyCatalogItem(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+        entryId: String,
+    ): SettingUpdateResult
+
+    suspend fun removePrivacyCatalogItem(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+        entryId: String,
     ): SettingUpdateResult
 
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview

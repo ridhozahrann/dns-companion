@@ -10,6 +10,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileRewrite
@@ -41,6 +42,26 @@ internal fun ProfileSetting.securityApiField(): String? =
         ProfileSetting.PARKING -> "parking"
         else -> null
     }
+
+internal fun ProfileSetting.privacyApiField(): String? =
+    when (this) {
+        ProfileSetting.DISGUISED_TRACKERS -> "disguisedTrackers"
+        ProfileSetting.ROTATING_ADS -> "rotatingAdDomains"
+        ProfileSetting.AFFILIATE_LINKS -> "allowAffiliate"
+        else -> null
+    }
+
+internal fun readCatalogEntries(data: JsonElement): List<CatalogEntry> {
+    val ids = mutableSetOf<String>()
+    return apiJson.decodeFromJsonElement<List<CatalogEntryDto>>(data).map { dto ->
+        if (dto.id.isBlank() || !ids.add(dto.id)) throw AccountFailure(AccountError.API_RESPONSE)
+        CatalogEntry(
+            id = dto.id,
+            name = dto.name?.takeIf { it.isNotBlank() },
+            description = dto.description?.takeIf { it.isNotBlank() },
+        )
+    }
+}
 
 internal fun readConfiguration(
     data: JsonElement,
@@ -165,6 +186,13 @@ private data class ProfileConfigurationDto(
 @Serializable
 private data class IdDto(
     val id: String,
+)
+
+@Serializable
+private data class CatalogEntryDto(
+    val id: String,
+    val name: String? = null,
+    val description: String? = null,
 )
 
 @Serializable

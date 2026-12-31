@@ -9,6 +9,8 @@ import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.ApiKey
+import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
@@ -102,6 +104,47 @@ class NextDnsProfilesClientTest {
             assertEquals(List(2) { second.key.value }, requests.map { it.getHeader("X-Api-Key") })
             assertEquals("""{"threatIntelligenceFeeds":true}""", requests[0].body.readUtf8())
             assertEquals("""{"threatIntelligenceFeeds":false}""", requests[1].body.readUtf8())
+        }
+
+    @Test
+    fun handlesPrivacySwitchCatalogDiscoveryAddAndRemove() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("office/a"))
+            enqueue("", 204)
+            enqueue("""{"data":[{"id":"oisd","name":"OISD","description":"General list"}]}""")
+            enqueue("", 204)
+            enqueue("", 204)
+            enqueue("""{"errors":[{"code":"duplicate"}]}""")
+
+            client.updatePrivacySetting(scope, second, ProfileSetting.DISGUISED_TRACKERS, true)
+            val catalog = client.listPrivacyCatalog(second, PrivacyCatalogKind.BLOCKLISTS)
+            assertEquals(listOf(CatalogEntry("oisd", "OISD", "General list")), catalog)
+            client.addPrivacyCatalogItem(scope, second, PrivacyCatalogKind.BLOCKLISTS, "oisd")
+            client.removePrivacyCatalogItem(scope, second, PrivacyCatalogKind.BLOCKLISTS, "oisd")
+            val duplicate =
+                try {
+                    client.addPrivacyCatalogItem(scope, second, PrivacyCatalogKind.BLOCKLISTS, "oisd")
+                    throw AssertionError("Expected duplicate entry error")
+                } catch (failure: AccountFailure) {
+                    failure.error
+                }
+            assertEquals(AccountError.DUPLICATE_ENTRY, duplicate)
+
+            val requests = List(5) { server.takeRequest() }
+            assertEquals(listOf("PATCH", "GET", "POST", "DELETE", "POST"), requests.map { it.method })
+            assertEquals(
+                listOf(
+                    "/profiles/office%2Fa/privacy",
+                    "/privacy/blocklists",
+                    "/profiles/office%2Fa/privacy/blocklists",
+                    "/profiles/office%2Fa/privacy/blocklists/oisd",
+                    "/profiles/office%2Fa/privacy/blocklists",
+                ),
+                requests.map { it.path },
+            )
+            assertEquals("""{"disguisedTrackers":true}""", requests[0].body.readUtf8())
+            assertEquals("""{"id":"oisd"}""", requests[2].body.readUtf8())
+            assertEquals(0L, requests[3].bodySize)
         }
 
     @Test

@@ -15,7 +15,9 @@ import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
+import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileEdit
@@ -50,6 +52,32 @@ internal interface ProfilesApi {
         credential: AccountCredential,
         setting: ProfileSetting,
         enabled: Boolean,
+    )
+
+    suspend fun updatePrivacySetting(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    )
+
+    suspend fun listPrivacyCatalog(
+        credential: AccountCredential,
+        kind: PrivacyCatalogKind,
+    ): List<CatalogEntry>
+
+    suspend fun addPrivacyCatalogItem(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: PrivacyCatalogKind,
+        entryId: String,
+    )
+
+    suspend fun removePrivacyCatalogItem(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: PrivacyCatalogKind,
+        entryId: String,
     )
 
     suspend fun createProfile(
@@ -160,16 +188,89 @@ internal class AccountsRepository(
         scope: ProfileScope,
         setting: ProfileSetting,
         enabled: Boolean,
+    ): SettingUpdateResult {
+        if (setting.group != ProfileGroup.SECURITY) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        return executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updateSecuritySetting(scope, credential, setting, enabled) },
+            verify = { configuration -> configuration.settings[setting] == enabled },
+        )
+    }
+
+    override suspend fun updatePrivacySetting(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult {
+        if (setting.group != ProfileGroup.PRIVACY) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        return executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updatePrivacySetting(scope, credential, setting, enabled) },
+            verify = { configuration -> configuration.settings[setting] == enabled },
+        )
+    }
+
+    override suspend fun loadPrivacyCatalog(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+    ): List<CatalogEntry> {
+        val credential =
+            withContext(io) {
+                checkActiveScope(scope)
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val entries = api.listPrivacyCatalog(credential, kind)
+        withContext(io) { checkActiveScope(scope) }
+        return entries
+    }
+
+    override suspend fun addPrivacyCatalogItem(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+        entryId: String,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.addPrivacyCatalogItem(scope, credential, kind, entryId) },
+            verify = { configuration -> catalogSelection(configuration, kind)?.contains(entryId) == true },
+        )
+
+    override suspend fun removePrivacyCatalogItem(
+        scope: ProfileScope,
+        kind: PrivacyCatalogKind,
+        entryId: String,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.removePrivacyCatalogItem(scope, credential, kind, entryId) },
+            verify = { configuration ->
+                val observed = catalogSelection(configuration, kind)
+                observed != null && entryId !in observed
+            },
+        )
+
+    private fun catalogSelection(
+        configuration: ProfileConfiguration,
+        kind: PrivacyCatalogKind,
+    ): List<String>? =
+        when (kind) {
+            PrivacyCatalogKind.BLOCKLISTS -> configuration.blocklists
+            PrivacyCatalogKind.NATIVES -> configuration.nativeProtections
+        }
+
+    private suspend fun executeAndVerify(
+        scope: ProfileScope,
+        write: suspend (AccountCredential) -> Unit,
+        verify: (ProfileConfiguration) -> Boolean,
     ): SettingUpdateResult =
         edits.withLock {
-            if (setting.group != ProfileGroup.SECURITY) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
             val credential =
                 withContext(io) {
                     checkActiveScope(scope)
                     AccountCredential(scope.accountId, store.key(scope.accountId))
                 }
             try {
-                api.updateSecuritySetting(scope, credential, setting, enabled)
+                write(credential)
             } catch (failure: AccountFailure) {
                 when (failure.error) {
                     AccountError.AUTHENTICATION,
@@ -177,6 +278,7 @@ internal class AccountsRepository(
                     AccountError.PROFILE_UNAVAILABLE,
                     AccountError.RATE_LIMITED,
                     AccountError.PROFILE_WRITE_REJECTED,
+                    AccountError.DUPLICATE_ENTRY,
                     -> throw failure
                     else -> Unit // The request may have reached NextDNS. Read back once and never replay it.
                 }
@@ -192,7 +294,7 @@ internal class AccountsRepository(
             if (configuration.scope != scope) throw AccountFailure(AccountError.API_RESPONSE)
             SettingUpdateResult(
                 details = ProfileDetails(configuration, fetchedAt),
-                verified = configuration.settings[setting] == enabled,
+                verified = verify(configuration),
             )
         }
 

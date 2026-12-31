@@ -35,9 +35,11 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.ui.AccountsScreen
 import org.dnscompanion.app.accounts.ui.AccountsViewModel
+import org.dnscompanion.app.accounts.ui.CatalogState
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.SettingUpdateOutcome
@@ -74,9 +76,41 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                         mutableStateOf<ProfileDetailsState>(ProfileDetailsState.Loading)
                     }
                     var pendingSetting by remember(profile.scope) { mutableStateOf<ProfileSetting?>(null) }
+                    var busyAction by remember(profile.scope) { mutableStateOf(false) }
                     var settingNotice by remember(profile.scope, refresh) { mutableStateOf<Int?>(null) }
                     var settingError by remember(profile.scope, refresh) { mutableStateOf<AccountError?>(null) }
+                    var blocklistCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
+                    var nativeCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
                     val coroutineScope = rememberCoroutineScope()
+                    val runMutation: (ProfileSetting?, suspend () -> SettingUpdateOutcome) -> Unit = { setting, call ->
+                        if (pendingSetting == null && !busyAction) {
+                            pendingSetting = setting
+                            busyAction = setting == null
+                            settingNotice = null
+                            settingError = null
+                            coroutineScope.launch {
+                                when (val outcome = call()) {
+                                    is SettingUpdateOutcome.Updated -> {
+                                        details = ProfileDetailsState.Ready(outcome.details)
+                                        settingNotice =
+                                            if (outcome.verified) {
+                                                R.string.config_setting_verified
+                                            } else {
+                                                R.string.config_setting_unverified
+                                            }
+                                    }
+                                    SettingUpdateOutcome.Unverified -> {
+                                        settingNotice = R.string.config_setting_unverified
+                                    }
+                                    is SettingUpdateOutcome.Failed -> {
+                                        settingError = outcome.error
+                                    }
+                                }
+                                pendingSetting = null
+                                busyAction = false
+                            }
+                        }
+                    }
                     LaunchedEffect(profile.scope, refresh) {
                         accounts.profileDetails(profile.scope).collect { details = it }
                     }
@@ -88,34 +122,37 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             onRefresh = { refresh++ },
                             onBack = { navController.popBackStack() },
                             pendingSetting = pendingSetting,
+                            busyAction = busyAction,
                             settingNotice = settingNotice,
                             settingError = settingError,
+                            blocklistCatalog = blocklistCatalog,
+                            nativeCatalog = nativeCatalog,
                             onToggleSecurity = { setting, enabled ->
-                                if (pendingSetting == null) {
-                                    pendingSetting = setting
-                                    settingNotice = null
-                                    settingError = null
-                                    coroutineScope.launch {
-                                        when (val outcome = accounts.updateSecurity(profile.scope, setting, enabled)) {
-                                            is SettingUpdateOutcome.Updated -> {
-                                                details = ProfileDetailsState.Ready(outcome.details)
-                                                settingNotice =
-                                                    if (outcome.verified) {
-                                                        R.string.config_setting_verified
-                                                    } else {
-                                                        R.string.config_setting_unverified
-                                                    }
-                                            }
-                                            SettingUpdateOutcome.Unverified -> {
-                                                settingNotice = R.string.config_setting_unverified
-                                            }
-                                            is SettingUpdateOutcome.Failed -> {
-                                                settingError = outcome.error
-                                            }
-                                        }
-                                        pendingSetting = null
+                                runMutation(setting) { accounts.updateSecurity(profile.scope, setting, enabled) }
+                            },
+                            onTogglePrivacy = { setting, enabled ->
+                                runMutation(setting) { accounts.updatePrivacy(profile.scope, setting, enabled) }
+                            },
+                            onLoadCatalog = { kind ->
+                                if (kind == PrivacyCatalogKind.BLOCKLISTS) {
+                                    blocklistCatalog = CatalogState.Loading
+                                } else {
+                                    nativeCatalog = CatalogState.Loading
+                                }
+                                coroutineScope.launch {
+                                    val loaded = accounts.loadCatalog(profile.scope, kind)
+                                    if (kind == PrivacyCatalogKind.BLOCKLISTS) {
+                                        blocklistCatalog = loaded
+                                    } else {
+                                        nativeCatalog = loaded
                                     }
                                 }
+                            },
+                            onAddPrivacyItem = { kind, entryId ->
+                                runMutation(null) { accounts.addPrivacyItem(profile.scope, kind, entryId) }
+                            },
+                            onRemovePrivacyItem = { kind, entryId ->
+                                runMutation(null) { accounts.removePrivacyItem(profile.scope, kind, entryId) }
                             },
                         )
                     }

@@ -74,3 +74,9 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Host tests cover `PATCH /profiles/{profile}/security` single-field JSON payloads, HTTP 200 `insufficientRole` error envelopes, verification via a follow-up `GET /profiles/{profile}`, reconciliation of a disconnected write without replaying the `PATCH`, rejection of non-security settings, viewer write prevention, and refreshing roles when an editor receives `FORBIDDEN`.
 - An emulator UI test checks that an owner can expand Security and toggle a present security switch while viewers remain read-only.
 - Local Gradle execution was skipped for this increment per user preference to keep the local laptop light; compilation, formatting (`spotlessCheck`), lint, unit tests, and Android 15 instrumentation tests are pending the next GitHub Actions push at the end of Phase 2.
+
+## Phase 2 privacy settings checks (F03)
+
+- Host tests cover `PATCH /profiles/{profile}/privacy`, dynamic catalog discovery via `GET /privacy/blocklists`, single-item `POST` and `DELETE` for blocklists/natives, HTTP 200 `duplicate` mapped to `DUPLICATE_ENTRY`, preserving sibling selections across add/remove, reconciling a disconnected add without replaying `POST`, viewer write prevention, and exposing catalog load failures cleanly.
+- An emulator UI test checks that unknown catalog IDs render safely with a warning label and allow owner removal.
+- Local Gradle execution was skipped for F03 per user preference; verification is pending the GitHub Actions run at the end of Phase 2.

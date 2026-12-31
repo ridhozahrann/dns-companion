@@ -23,7 +23,9 @@ import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
+import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileEdit
@@ -248,6 +250,33 @@ class AccountsViewModelTest {
             assertEquals(refreshesBefore + 1, repository.refreshCount)
         }
 
+    @Test
+    fun viewerCannotModifyPrivacyAndCatalogFailureIsExposedCleanly() =
+        runAccountsTest {
+            val scopeA = ProfileScope(a, sharedId)
+            val repository = FakeRepository(AccountWorkspace(listOf(account(a, sharedId)), a))
+            repository.readProfiles = { id ->
+                ProfileList(id, listOf(ProfileRef(scopeA, "Shared", ProfileRole.VIEWER)))
+            }
+            repository.loadCatalog = { _, _ -> throw AccountFailure(AccountError.NETWORK) }
+            val viewModel = AccountsViewModel(repository)
+            advanceUntilIdle()
+
+            assertEquals(
+                SettingUpdateOutcome.Failed(AccountError.FORBIDDEN),
+                viewModel.updatePrivacy(scopeA, ProfileSetting.DISGUISED_TRACKERS, true),
+            )
+            assertEquals(
+                SettingUpdateOutcome.Failed(AccountError.FORBIDDEN),
+                viewModel.addPrivacyItem(scopeA, PrivacyCatalogKind.BLOCKLISTS, "oisd"),
+            )
+            assertEquals(0, repository.privacyWrites)
+            assertEquals(
+                CatalogState.Failed(AccountError.NETWORK),
+                viewModel.loadCatalog(scopeA, PrivacyCatalogKind.BLOCKLISTS),
+            )
+        }
+
     private fun runAccountsTest(test: suspend TestScope.() -> Unit) =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -274,10 +303,12 @@ class AccountsViewModelTest {
         var updateSecurity: suspend (ProfileScope, ProfileSetting, Boolean) -> SettingUpdateResult = { _, _, _ ->
             error("Not exercised")
         }
+        var loadCatalog: suspend (ProfileScope, PrivacyCatalogKind) -> List<CatalogEntry> = { _, _ -> emptyList() }
         val selections = mutableListOf<ProfileScope>()
         var connectionCount = 0
         var refreshCount = 0
         var securityWrites = 0
+        var privacyWrites = 0
 
         override suspend fun workspace(): AccountWorkspace = snapshot
 
@@ -318,6 +349,38 @@ class AccountsViewModelTest {
         ): SettingUpdateResult {
             securityWrites++
             return updateSecurity(scope, setting, enabled)
+        }
+
+        override suspend fun updatePrivacySetting(
+            scope: ProfileScope,
+            setting: ProfileSetting,
+            enabled: Boolean,
+        ): SettingUpdateResult {
+            privacyWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun loadPrivacyCatalog(
+            scope: ProfileScope,
+            kind: PrivacyCatalogKind,
+        ): List<CatalogEntry> = loadCatalog(scope, kind)
+
+        override suspend fun addPrivacyCatalogItem(
+            scope: ProfileScope,
+            kind: PrivacyCatalogKind,
+            entryId: String,
+        ): SettingUpdateResult {
+            privacyWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun removePrivacyCatalogItem(
+            scope: ProfileScope,
+            kind: PrivacyCatalogKind,
+            entryId: String,
+        ): SettingUpdateResult {
+            privacyWrites++
+            error("Not exercised")
         }
 
         override suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview = error("Not exercised")

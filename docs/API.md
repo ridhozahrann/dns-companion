@@ -42,6 +42,10 @@ The client suppresses transport replays for all three write methods. A timeout o
 
 Security toggles send a single documented boolean key to `PATCH /profiles/{profile}/security` with `SingleAttemptBody` and `acceptNoContent = true`. Legacy ignored fields (`googleSafeBrowsing`, `idnHomographs`, `typosquatting`, `dga`, `tlds`) and `csam` are excluded. After a `204` or an ambiguous transport error, the repository performs one `GET /profiles/{profile}` read to verify the resulting boolean without replaying the `PATCH`. Viewers cannot initiate writes; an `insufficientRole` (`403` or HTTP 200 error envelope) triggers a profile list refresh.
 
+### Phase 2 privacy writes and catalogs (F03)
+
+Privacy toggles send a single documented boolean (`disguisedTrackers`, `rotatingAdDomains`, `allowAffiliate`) to `PATCH /profiles/{profile}/privacy`. Available blocklist and native protection IDs are fetched dynamically from `GET /privacy/blocklists` and `GET /privacy/natives` with no hardcoded catalog. Individual entries are added via `POST /profiles/{profile}/privacy/{blocklists|natives}` (`{"id":"..."}`, mapping HTTP 200 `duplicate` to `DUPLICATE_ENTRY`) and removed via `DELETE /profiles/{profile}/privacy/{blocklists|natives}/{id}` so other selections are preserved. Ambiguous write failures trigger a single `GET /profiles/{profile}` reconciliation read without replaying the mutation.
+
 ## Field allowlist
 Security: threatIntelligenceFeeds, aiThreatDetection, cryptojacking, dnsRebinding, nrd, newlyActiveDomains, algorithmicallyGeneratedDomains, ddns, freeHostingDomains, tunnelingEndpoints, dataDropServices, residentialHosting, untrustedCertificates, dnsPayloadDelivery, decentralizedWebGateways, highRiskTlds, parking. All boolean. Preview fields labeled. Legacy googleSafeBrowsing/idnHomographs/typosquatting/dga are ignored by server: never write. Manual TLD blocking uses bare TLD in denylist; not legacy security.tlds. CSAM canonical settings.csam, not security.csam.
 
