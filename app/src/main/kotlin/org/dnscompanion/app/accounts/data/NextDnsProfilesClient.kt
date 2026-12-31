@@ -51,6 +51,8 @@ import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.SharedRole
 import java.io.IOException
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.time.Clock
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -722,11 +724,12 @@ internal class NextDnsProfilesClient(
         email: String,
         role: SharedRole,
     ) {
+        val encodedEmail = URLEncoder.encode(email, StandardCharsets.UTF_8.name()).replace("+", "%20")
         val endpoint =
             profileUrl(scope, credential)
                 .newBuilder()
                 .addPathSegment("access")
-                .addPathSegment(email)
+                .addEncodedPathSegment(encodedEmail)
                 .build()
         val payload = buildJsonObject { put("role", role.apiValue) }.toString()
         val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
@@ -738,11 +741,12 @@ internal class NextDnsProfilesClient(
         credential: AccountCredential,
         email: String,
     ) {
+        val encodedEmail = URLEncoder.encode(email, StandardCharsets.UTF_8.name()).replace("+", "%20")
         val endpoint =
             profileUrl(scope, credential)
                 .newBuilder()
                 .addPathSegment("access")
-                .addPathSegment(email)
+                .addEncodedPathSegment(encodedEmail)
                 .build()
         exchange(
             endpoint,

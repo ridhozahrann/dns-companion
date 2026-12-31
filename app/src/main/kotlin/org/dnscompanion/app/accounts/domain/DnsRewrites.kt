@@ -38,11 +38,18 @@ object RewriteValidator {
         }
         return when {
             isValidIpv4(content) -> ValidatedRewrite(name, content, RewriteTargetType.IPV4)
+            IPV4_PATTERN.matches(content) -> throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
             ':' in content -> {
                 val canonical = canonicalIpv6(content) ?: throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
                 ValidatedRewrite(name, canonical, RewriteTargetType.IPV6)
             }
-            else -> ValidatedRewrite(name, DomainNormalizer.normalize(content), RewriteTargetType.CNAME)
+            else -> {
+                val normalized = DomainNormalizer.normalize(content)
+                if (normalized.split('.').last().all { it.isDigit() }) {
+                    throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+                }
+                ValidatedRewrite(name, normalized, RewriteTargetType.CNAME)
+            }
         }
     }
 
