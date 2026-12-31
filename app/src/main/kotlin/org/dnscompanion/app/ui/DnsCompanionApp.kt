@@ -15,6 +15,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -27,9 +32,12 @@ import androidx.navigation.compose.rememberNavController
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.ui.AccountsScreen
 import org.dnscompanion.app.accounts.ui.AccountsViewModel
+import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
+import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 
 private const val WELCOME = "welcome"
 private const val ABOUT = "about"
+private const val PROFILE_DETAILS = "profile-details"
 
 @Composable
 fun DnsCompanionApp(accounts: AccountsViewModel) {
@@ -46,7 +54,37 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                     state = accounts.state.collectAsStateWithLifecycle().value,
                     actions = accounts,
                     onAbout = { navController.navigate(ABOUT) { launchSingleTop = true } },
+                    onOpenDetails = { navController.navigate(PROFILE_DETAILS) { launchSingleTop = true } },
                 )
+            }
+            composable(PROFILE_DETAILS) {
+                val state by accounts.state.collectAsStateWithLifecycle()
+                val profile = state.selectedProfile
+                val account = state.workspace?.activeAccount
+                if (profile != null && account != null) {
+                    var refresh by remember(profile.scope) { mutableIntStateOf(0) }
+                    val details =
+                        key(profile.scope, refresh) {
+                            val updates = remember { accounts.profileDetails(profile.scope) }
+                            updates.collectAsStateWithLifecycle(initialValue = ProfileDetailsState.Loading).value
+                        }
+                    key(profile.scope) {
+                        ProfileDetailsScreen(profile, account.label, details, { refresh++ }) { navController.popBackStack() }
+                    }
+                } else {
+                    InformationScreen(R.string.open_profile_details) {
+                        Text(
+                            stringResource(
+                                if (state.busy || state.loadingProfiles || (state.workspace == null && state.error == null)) {
+                                    R.string.loading_profile_details
+                                } else {
+                                    R.string.error_profile_unavailable
+                                },
+                            ),
+                        )
+                        TextButton(onClick = { navController.popBackStack() }) { Text(stringResource(R.string.navigate_back)) }
+                    }
+                }
             }
             composable(ABOUT) {
                 InformationScreen(R.string.about_heading) {

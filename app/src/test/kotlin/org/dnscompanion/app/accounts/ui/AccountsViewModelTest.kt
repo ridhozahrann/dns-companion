@@ -6,6 +6,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,6 +24,8 @@ import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.ProfileConfiguration
+import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
@@ -131,6 +135,31 @@ class AccountsViewModelTest {
             assertNull(viewModel.state.value.selectedScope)
         }
 
+    @Test
+    fun lateConfigurationForIdenticalProfileIdIsRejectedAfterAccountSwitch() =
+        runAccountsTest {
+            val repository = FakeRepository(AccountWorkspace(listOf(account(a, sharedId), account(b, sharedId)), a))
+            repository.readProfiles = { profiles(it) }
+            val delay = CompletableDeferred<ProfileDetails>()
+            val scopeA = ProfileScope(a, sharedId)
+            val scopeB = ProfileScope(b, sharedId)
+            repository.readDetails = { scope ->
+                if (scope == scopeA) delay.await() else ProfileDetails(ProfileConfiguration(scope, "Work"), Instant.EPOCH)
+            }
+            val viewModel = AccountsViewModel(repository)
+            advanceUntilIdle()
+            val late = async { viewModel.profileDetails(scopeA).first() }
+            runCurrent()
+            viewModel.switchAccount(b)
+            advanceUntilIdle()
+
+            delay.complete(ProfileDetails(ProfileConfiguration(scopeA, "Home"), Instant.EPOCH))
+            assertEquals(ProfileDetailsState.Failed(AccountError.PROFILE_UNAVAILABLE), late.await())
+            val work = viewModel.profileDetails(scopeB).first() as ProfileDetailsState.Ready
+            assertEquals(scopeB, work.details.configuration.scope)
+            assertEquals("Work", work.details.configuration.name)
+        }
+
     private fun runAccountsTest(test: suspend TestScope.() -> Unit) =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -153,6 +182,7 @@ class AccountsViewModelTest {
         var snapshot: AccountWorkspace = AccountWorkspace(),
     ) : AccountRepository {
         var readProfiles: suspend (AccountId) -> ProfileList = { ProfileList(it, emptyList()) }
+        var readDetails: suspend (ProfileScope) -> ProfileDetails = { error("Not exercised") }
         val selections = mutableListOf<ProfileScope>()
         var connectionCount = 0
 
@@ -175,6 +205,8 @@ class AccountsViewModelTest {
         }
 
         override suspend fun refresh(accountId: AccountId): ProfileList = readProfiles(accountId)
+
+        override suspend fun readConfiguration(scope: ProfileScope): ProfileDetails = readDetails(scope)
 
         override suspend fun selectProfile(scope: ProfileScope): AccountWorkspace {
             selections += scope

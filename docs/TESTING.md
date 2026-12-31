@@ -48,4 +48,10 @@ The debug APK manifest confirmed the provisional package ID, minSdk 28, targetSd
 
 Local Windows verification on 2026-12-31 passed Spotless, lint, seven host tests, and both debug assemblies with JDK 17 and SDK Platform 37.0. The final offline lint report listed zero issues. The APK uses the existing local debug signing certificate. The instrumentation APK was compiled; device execution, real-account verification, and the GitHub workflow run remain open.
 
-The emulator workflow passed local `actionlint` validation. The first hosted run is pending because this checkout has no GitHub remote.
+The [account increment's hosted run](https://github.com/ridhozahrann/dns-companion/actions/runs/52869983052) passed the host checks and all three Android 15 instrumentation tests.
+
+## Phase 1 profile detail checks
+
+- MockWebServer verifies the documented GET path, encoded profile IDs, account key isolation, the returned profile identity, HTTP and envelope errors, and the mapping of omitted, false, and empty values. The synthetic setup token is excluded from the mapped configuration.
+- Repository and ViewModel tests cover selection enforcement and a late detail response after switching between accounts with the same profile ID. The emulator suite exercises the read-only settings presentation for a viewer.
+- Real-account smoke testing and manual accessibility review remain open.

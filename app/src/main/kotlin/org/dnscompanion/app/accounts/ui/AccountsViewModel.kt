@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.dnscompanion.app.accounts.domain.AccountError
@@ -16,6 +17,8 @@ import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ConnectAccount
+import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
+import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileScope
 
@@ -29,20 +32,47 @@ data class AccountsUiState(
     val formError: AccountError? = null,
 ) {
     val activeProfiles get() = profiles?.takeIf { it.accountId == workspace?.activeAccountId }
-    val selectedScope: ProfileScope?
-        get() {
-            val profileId = workspace?.activeAccount?.selectedProfileId
-            return activeProfiles?.profiles?.firstOrNull { it.scope.profileId == profileId }?.scope
-        }
+    val selectedProfile
+        get() = activeProfiles?.profiles?.firstOrNull { it.scope.profileId == workspace?.activeAccount?.selectedProfileId }
+    val selectedScope get() = selectedProfile?.scope
+}
+
+internal sealed interface ProfileDetailsState {
+    data object Loading : ProfileDetailsState
+
+    data class Ready(
+        val details: ProfileDetails,
+    ) : ProfileDetailsState
+
+    data class Failed(
+        val error: AccountError,
+    ) : ProfileDetailsState
 }
 
 class AccountsViewModel(
     private val repository: AccountRepository,
 ) : ViewModel() {
     private val connectAccount = ConnectAccount(repository)
+    private val getActiveProfileDetails = GetActiveProfileDetails(repository)
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
     private var profileJob: Job? = null
+
+    internal fun profileDetails(scope: ProfileScope) =
+        flow {
+            try {
+                requireSelectedProfile(scope)
+                val details = getActiveProfileDetails(scope)
+                requireSelectedProfile(scope)
+                emit(ProfileDetailsState.Ready(details))
+            } catch (failure: AccountFailure) {
+                emit(ProfileDetailsState.Failed(failure.error))
+            }
+        }
+
+    private fun requireSelectedProfile(scope: ProfileScope) {
+        if (state.value.selectedScope != scope) throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+    }
 
     init {
         loadWorkspace()

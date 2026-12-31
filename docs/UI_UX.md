@@ -5,6 +5,8 @@ Launch -> onboarding with independent-app disclosure -> add API key (masked, lin
 
 In the first account increment, the Accounts screen shows saved labels and the active account. Its profile choices include each profile's role and ID to disambiguate duplicate or unnamed profiles. Selection is explicit and retained per account. The active choice applies inside DNS Companion.
 
+From the active selection, **Profile details** opens a read-only screen with account, role, and fetch time. Expand configuration sections to inspect their details. An omitted value displays as “Not provided,” while an empty collection displays “No entries.” Refresh obtains a new server response.
+
 | Bottom tab | Main content | Secondary routes |
 |---|---|---|
 | Home | Selected profile, role, refresh timestamp, query overview if available, setup and configuration shortcuts | profile switch/account management, details |

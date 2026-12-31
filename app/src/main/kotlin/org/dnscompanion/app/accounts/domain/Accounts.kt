@@ -66,6 +66,7 @@ enum class AccountError {
     INVALID_KEY_INPUT,
     AUTHENTICATION,
     FORBIDDEN,
+    PROFILE_UNAVAILABLE,
     RATE_LIMITED,
     NETWORK,
     SERVICE_UNAVAILABLE,
@@ -91,6 +92,8 @@ interface AccountRepository {
     suspend fun refresh(accountId: AccountId): ProfileList
 
     suspend fun selectProfile(scope: ProfileScope): AccountWorkspace
+
+    suspend fun readConfiguration(scope: ProfileScope): ProfileDetails
 }
 
 class ConnectAccount(

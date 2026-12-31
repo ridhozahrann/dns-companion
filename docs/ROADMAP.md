@@ -4,7 +4,7 @@ No deadlines committed. All F01–F15 required before first stable release; each
 
 Phase 0 starts with the offline Android app and local test fixtures. See [foundation decisions](adr/0001-android-foundation.md) and [verification status](TESTING.md#foundation-verification).
 
-Phase 1 starts with account connection, isolated profile lists, and active-profile selection. Profile CRUD, configuration reads, and local account removal remain on the Phase 1 checklist.
+Phase 1 includes account connection, isolated profile lists, active-profile selection, and read-only configuration details. Profile CRUD and local account removal remain on the Phase 1 checklist.
 
 | Phase | Deliverables | Exit criteria |
 |---|---|---|

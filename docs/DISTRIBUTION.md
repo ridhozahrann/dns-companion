@@ -1,9 +1,9 @@
 # Distribution and releases
 
-Approved: GitHub Releases and F-Droid. App free, source GPL-3.0. Distribution is not yet configured; no repository or package availability verified.
+Approved channels are GitHub Releases and F-Droid. The app is free and the source is GPL-3.0. Development currently takes place in the private GitHub repository. App name and package availability remain subject to release review.
 
 ## GitHub
-Create project repository after user chooses namespace. Add canonical license, attribution/third-party notices, source, contributor/security docs and issue templates. Tag SemVer release, maintain changelog and supported API version/date, publish signed APK and SHA-256 checksum with matching source. Keep keystore/release signing secrets offline or protected CI; never commit. Verify clean build, upgrade and installation. Decide package ID and signing-key continuity before first release; users require compatible signatures for upgrades.
+Keep routine debug builds in GitHub Actions artifacts with 14-day retention. Reserve GitHub Releases for maintainer-approved versioned milestones. For each release, tag the matching source, maintain release notes and the supported API revision, and attach a signed APK and SHA-256 checksum. Keep release signing secrets offline or in protected CI. Verify a clean build, installation, and upgrade. Confirm the package ID and signing-key continuity before the first release.
 
 ## F-Droid readiness
 Use FOSS dependencies and clean source build; no proprietary service dependency or tracking. Document build steps, tag and versionCode monotonicity, metadata, license, screenshots and description; consult current F-Droid inclusion/reproducible-build guidance before submission. F-Droid may sign independently; clearly explain signing compatibility if distributing alternative APKs. No claim of automatic acceptance or identical binary until verified.

@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package org.dnscompanion.app.accounts.data
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
+import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.ProfileConfiguration
+import org.dnscompanion.app.accounts.domain.ProfileGroup
+import org.dnscompanion.app.accounts.domain.ProfileRewrite
+import org.dnscompanion.app.accounts.domain.ProfileRule
+import org.dnscompanion.app.accounts.domain.ProfileScope
+import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
+import org.dnscompanion.app.accounts.domain.RecreationWindow
+import java.time.DayOfWeek
+
+internal fun readConfiguration(
+    data: JsonElement,
+    scope: ProfileScope,
+): ProfileConfiguration {
+    val dto = apiJson.decodeFromJsonElement<ProfileConfigurationDto>(data)
+    if (dto.id != scope.profileId.value) throw AccountFailure(AccountError.API_RESPONSE)
+    val settings = dto.settings
+    return ProfileConfiguration(
+        scope = scope,
+        name = dto.name?.takeIf { it.isNotBlank() },
+        availableGroups =
+            buildSet {
+                if (dto.security != null) add(ProfileGroup.SECURITY)
+                if (dto.privacy != null) add(ProfileGroup.PRIVACY)
+                if (dto.parentalControl != null) add(ProfileGroup.PARENTAL)
+                if (settings != null) add(ProfileGroup.SETTINGS)
+            },
+        settings =
+            buildMap {
+                capture(
+                    dto.security,
+                    ProfileSetting.THREAT_FEEDS to "threatIntelligenceFeeds",
+                    ProfileSetting.AI_THREATS to "aiThreatDetection",
+                    ProfileSetting.CRYPTOJACKING to "cryptojacking",
+                    ProfileSetting.DNS_REBINDING to "dnsRebinding",
+                    ProfileSetting.NEWLY_REGISTERED to "nrd",
+                    ProfileSetting.NEWLY_ACTIVE to "newlyActiveDomains",
+                    ProfileSetting.GENERATED_DOMAINS to "algorithmicallyGeneratedDomains",
+                    ProfileSetting.DYNAMIC_DNS to "ddns",
+                    ProfileSetting.FREE_HOSTING to "freeHostingDomains",
+                    ProfileSetting.TUNNELING to "tunnelingEndpoints",
+                    ProfileSetting.DATA_DROP to "dataDropServices",
+                    ProfileSetting.RESIDENTIAL_HOSTING to "residentialHosting",
+                    ProfileSetting.UNTRUSTED_CERTIFICATES to "untrustedCertificates",
+                    ProfileSetting.DNS_PAYLOAD to "dnsPayloadDelivery",
+                    ProfileSetting.DECENTRALIZED_GATEWAYS to "decentralizedWebGateways",
+                    ProfileSetting.HIGH_RISK_TLDS to "highRiskTlds",
+                    ProfileSetting.PARKING to "parking",
+                )
+                capture(
+                    dto.privacy,
+                    ProfileSetting.DISGUISED_TRACKERS to "disguisedTrackers",
+                    ProfileSetting.ROTATING_ADS to "rotatingAdDomains",
+                    ProfileSetting.AFFILIATE_LINKS to "allowAffiliate",
+                )
+                capture(
+                    dto.parentalControl,
+                    ProfileSetting.SAFE_SEARCH to "safeSearch",
+                    ProfileSetting.YOUTUBE_RESTRICTED to "youtubeRestrictedMode",
+                    ProfileSetting.BLOCK_BYPASS to "blockBypass",
+                )
+                capture(settings?.section("logs"), ProfileSetting.LOGGING to "enabled")
+                capture(
+                    settings?.section("logs")?.section("drop"),
+                    ProfileSetting.OMIT_LOG_IP to "ip",
+                    ProfileSetting.OMIT_LOG_DOMAIN to "domain",
+                )
+                capture(
+                    settings?.section("performance"),
+                    ProfileSetting.EDNS_SUBNET to "ecs",
+                    ProfileSetting.CACHE_BOOST to "cacheBoost",
+                    ProfileSetting.CNAME_FLATTENING to "cnameFlattening",
+                )
+                capture(settings?.section("blockPage"), ProfileSetting.BLOCK_PAGE to "enabled")
+                capture(
+                    settings,
+                    ProfileSetting.BYPASS_AGE_VERIFICATION to "bav",
+                    ProfileSetting.WEB3 to "web3",
+                    ProfileSetting.CSAM to "csam",
+                )
+            },
+        blocklists = dto.privacy?.get("blocklists")?.let { apiJson.decodeFromJsonElement<List<IdDto>?>(it)?.map(IdDto::id) },
+        nativeProtections = dto.privacy?.get("natives")?.let { apiJson.decodeFromJsonElement<List<IdDto>?>(it)?.map(IdDto::id) },
+        parentalServices = dto.parentalControl?.rules("services"),
+        parentalCategories = dto.parentalControl?.rules("categories"),
+        recreation =
+            dto.parentalControl
+                ?.get("recreation")
+                ?.let { apiJson.decodeFromJsonElement<RecreationDto?>(it)?.toSchedule() },
+        retentionSeconds = settings?.section("logs")?.get("retention")?.let { apiJson.decodeFromJsonElement<Long?>(it) },
+        logLocation = settings?.section("logs")?.get("location")?.let { apiJson.decodeFromJsonElement<String?>(it) },
+        allowlist = dto.allowlist?.map { ProfileRule(it.id, it.active) },
+        denylist = dto.denylist?.map { ProfileRule(it.id, it.active) },
+        rewrites = dto.rewrites?.map { ProfileRewrite(it.name, it.type, it.content) },
+    )
+}
+
+private fun MutableMap<ProfileSetting, Boolean>.capture(
+    source: JsonObject?,
+    vararg fields: Pair<ProfileSetting, String>,
+) {
+    if (source == null) return
+    fields.forEach { (setting, field) ->
+        val value = source[field] as? JsonPrimitive
+        if (value != null && !value.isString) value.booleanOrNull?.let { put(setting, it) }
+    }
+}
+
+private fun JsonObject.section(field: String): JsonObject? = this[field] as? JsonObject
+
+private fun JsonObject.rules(field: String): List<ProfileRule>? =
+    this[field]?.let {
+        apiJson.decodeFromJsonElement<List<RuleDto>?>(it)?.map { rule ->
+            ProfileRule(rule.id, rule.active, rule.recreation)
+        }
+    }
+
+@Serializable
+private data class ProfileConfigurationDto(
+    val id: String,
+    val name: String? = null,
+    val security: JsonObject? = null,
+    val privacy: JsonObject? = null,
+    val parentalControl: JsonObject? = null,
+    val settings: JsonObject? = null,
+    val allowlist: List<RuleDto>? = null,
+    val denylist: List<RuleDto>? = null,
+    val rewrites: List<RewriteDto>? = null,
+)
+
+@Serializable
+private data class IdDto(
+    val id: String,
+)
+
+@Serializable
+private data class RuleDto(
+    val id: String,
+    val active: Boolean? = null,
+    val recreation: Boolean? = null,
+)
+
+@Serializable
+private data class RewriteDto(
+    val name: String,
+    val type: String? = null,
+    val content: String,
+)
+
+@Serializable
+private data class RecreationDto(
+    val timezone: String? = null,
+    val times: Map<String, WindowDto>? = null,
+) {
+    fun toSchedule(): RecreationSchedule =
+        RecreationSchedule(
+            timezone,
+            times?.let { entries ->
+                buildMap {
+                    DayOfWeek.entries.forEach { day ->
+                        entries[day.name.lowercase()]?.let { put(day, RecreationWindow(it.start, it.end)) }
+                    }
+                }
+            },
+        )
+}
+
+@Serializable
+private data class WindowDto(
+    val start: String? = null,
+    val end: String? = null,
+)

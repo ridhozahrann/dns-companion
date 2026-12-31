@@ -6,6 +6,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -16,6 +18,7 @@ import okhttp3.Response
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
+import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
@@ -33,7 +36,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private const val MAX_RESPONSE_BYTES = 2L * 1024 * 1024
-private val apiJson = Json { ignoreUnknownKeys = true }
+internal val apiJson = Json { ignoreUnknownKeys = true }
 
 internal class NextDnsProfilesClient(
     private val url: HttpUrl = "https://api.nextdns.io/profiles".toHttpUrl(),
@@ -50,6 +53,26 @@ internal class NextDnsProfilesClient(
     private val retryAt = AtomicReference(Instant.EPOCH)
 
     override suspend fun listProfiles(credential: AccountCredential): ProfileList =
+        get(url, credential) { data -> readProfiles(data, credential.accountId) }
+
+    override suspend fun getProfile(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): ProfileConfiguration {
+        val id = scope.profileId.value
+        if (scope.accountId != credential.accountId || id.isBlank() || id == "." || id == "..") {
+            throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+        }
+        val profileUrl = url.newBuilder().addPathSegment(id).build()
+        return get(profileUrl, credential, scope) { data -> readConfiguration(data, scope) }
+    }
+
+    private suspend fun <T> get(
+        endpoint: HttpUrl,
+        credential: AccountCredential,
+        scope: ProfileScope? = null,
+        decode: (JsonElement) -> T,
+    ): T =
         suspendCancellableCoroutine { continuation ->
             if (clock.instant().isBefore(retryAt.get())) {
                 continuation.resumeWithException(AccountFailure(AccountError.RATE_LIMITED))
@@ -58,9 +81,10 @@ internal class NextDnsProfilesClient(
             val request =
                 Request
                     .Builder()
-                    .url(url)
+                    .url(endpoint)
                     .header("X-Api-Key", credential.key.value)
                     .tag(AccountId::class.java, credential.accountId)
+                    .tag(ProfileScope::class.java, scope)
                     .get()
                     .build()
             val call = http.newCall(request)
@@ -81,7 +105,10 @@ internal class NextDnsProfilesClient(
                         response.use {
                             if (!continuation.isActive) return
                             try {
-                                continuation.resume(readResponse(response, credential.accountId))
+                                val data = readResponse(response, profileRequest = scope != null)
+                                continuation.resume(decode(data))
+                            } catch (_: SerializationException) {
+                                continuation.resumeWithException(AccountFailure(AccountError.API_RESPONSE))
                             } catch (failure: AccountFailure) {
                                 continuation.resumeWithException(failure)
                             } catch (_: IOException) {
@@ -95,14 +122,14 @@ internal class NextDnsProfilesClient(
 
     private fun readResponse(
         response: Response,
-        accountId: AccountId,
-    ): ProfileList {
+        profileRequest: Boolean,
+    ): JsonElement {
         if (response.code == 429) limitRequests(response.header("Retry-After"))
         val body = response.peekBody(MAX_RESPONSE_BYTES + 1)
         val envelope =
             if (body.contentLength() <= MAX_RESPONSE_BYTES) {
                 try {
-                    apiJson.decodeFromString<ProfilesEnvelope>(body.string())
+                    apiJson.decodeFromString<ReadEnvelope>(body.string())
                 } catch (_: SerializationException) {
                     null
                 }
@@ -117,13 +144,20 @@ internal class NextDnsProfilesClient(
             }
             response.code == 401 || "authRequired" in codes -> throw AccountFailure(AccountError.AUTHENTICATION)
             response.code == 403 || "insufficientRole" in codes -> throw AccountFailure(AccountError.FORBIDDEN)
+            profileRequest && response.code == 404 -> throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
             response.code >= 500 || "timeout" in codes -> throw AccountFailure(AccountError.SERVICE_UNAVAILABLE)
             !response.isSuccessful || codes.isNotEmpty() -> throw AccountFailure(AccountError.API_RESPONSE)
         }
-        val data = envelope?.data ?: throw AccountFailure(AccountError.API_RESPONSE)
+        return envelope?.data ?: throw AccountFailure(AccountError.API_RESPONSE)
+    }
+
+    private fun readProfiles(
+        data: JsonElement,
+        accountId: AccountId,
+    ): ProfileList {
         val ids = mutableSetOf<String>()
         val profiles =
-            data.map { dto ->
+            apiJson.decodeFromJsonElement<List<ProfileDto>>(data).map { dto ->
                 if (dto.id.isBlank() || !ids.add(dto.id)) throw AccountFailure(AccountError.API_RESPONSE)
                 val role =
                     when (dto.role) {
@@ -156,8 +190,8 @@ internal class NextDnsProfilesClient(
 }
 
 @Serializable
-private data class ProfilesEnvelope(
-    val data: List<ProfileDto>? = null,
+private data class ReadEnvelope(
+    val data: JsonElement? = null,
     val errors: List<ApiErrorDto> = emptyList(),
 )
 

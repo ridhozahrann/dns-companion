@@ -14,6 +14,8 @@ import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.ProfileConfiguration
+import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import java.time.Clock
@@ -26,6 +28,11 @@ internal data class AccountCredential(
 
 internal interface ProfilesApi {
     suspend fun listProfiles(credential: AccountCredential): ProfileList
+
+    suspend fun getProfile(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): ProfileConfiguration
 }
 
 internal interface AccountsStore {
@@ -89,4 +96,24 @@ internal class AccountsRepository(
     }
 
     override suspend fun selectProfile(scope: ProfileScope): AccountWorkspace = withContext(io) { store.select(scope) }
+
+    override suspend fun readConfiguration(scope: ProfileScope): ProfileDetails {
+        val credential =
+            withContext(io) {
+                checkActiveScope(scope)
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val configuration = api.getProfile(scope, credential)
+        val fetchedAt = clock.instant()
+        withContext(io) { checkActiveScope(scope) }
+        if (configuration.scope != scope) throw AccountFailure(AccountError.API_RESPONSE)
+        return ProfileDetails(configuration, fetchedAt)
+    }
+
+    private fun checkActiveScope(scope: ProfileScope) {
+        val active = store.workspace().activeAccount
+        if (active?.id != scope.accountId || active.selectedProfileId != scope.profileId) {
+            throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+        }
+    }
 }

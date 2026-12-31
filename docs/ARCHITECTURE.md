@@ -22,7 +22,9 @@ flowchart TD
 ## Identity and concurrency
 Use an immutable AccountId (local UUID) for account-wide operations and an AccountId + ProfileId pair for profile operations, caches, and navigation. Look up the account credential immediately before the HTTP request and constrain authentication to its approved destination. Cancel on account switch, tag responses with scope, and ignore stale completions. Use per-profile mutexes with sequential writes, bounded cross-profile concurrency (initially 2), and a shared rate budget. Keep blocking I/O off the UI thread and use structured coroutines with lifecycle-aware collectors.
 
-The first account increment uses application-scoped constructor injection and a dedicated OkHttp adapter for the one account-wide list endpoint. It attaches the credential per request to a fixed HTTPS destination. There is no auth interceptor to share across accounts. The ViewModel cancels in-flight loads on switch and discards responses outside the active account. Profile lists live in memory, and a saved selection becomes active in the UI only when the selected ID is present in a fresh list.
+Application-scoped constructor injection supplies the OkHttp adapter for the documented list and detail reads. It attaches the credential per request to a fixed HTTPS destination. The ViewModel cancels in-flight list loads on switch and discards responses outside the active account. Profile lists live in memory, and a saved selection becomes active in the UI only when the selected ID is present in a fresh list.
+
+The detail repository checks the active account and selection before opening the key and again after receiving the response. The route collects one scoped read while visible and starts fresh on open or refresh. Results are held in memory. This increment adds no local schema or migration.
 
 ## Mutation
 1. Resolve identity, role, supported fields and latest snapshot.

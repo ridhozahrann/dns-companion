@@ -59,6 +59,7 @@ fun AccountsScreen(
     state: AccountsUiState,
     actions: AccountsViewModel,
     onAbout: () -> Unit,
+    onOpenDetails: () -> Unit,
 ) {
     if (state.adding) {
         BackHandler { actions.cancelAdding() }
@@ -113,6 +114,11 @@ fun AccountsScreen(
                 )
                 TextButton(onClick = actions::refreshProfiles, enabled = !state.busy && !state.loadingProfiles) {
                     Text(stringResource(R.string.refresh_profiles))
+                }
+                if (state.selectedProfile != null) {
+                    Button(onClick = onOpenDetails, enabled = !state.busy) {
+                        Text(stringResource(R.string.open_profile_details))
+                    }
                 }
             }
             if (profiles?.isEmpty() == true) {
@@ -259,7 +265,7 @@ private fun SectionHeading(
 }
 
 @Composable
-private fun AccountErrorText(error: AccountError) {
+internal fun AccountErrorText(error: AccountError) {
     val label =
         when (error) {
             AccountError.LABEL_REQUIRED -> R.string.error_label_required
@@ -268,6 +274,7 @@ private fun AccountErrorText(error: AccountError) {
             AccountError.INVALID_KEY_INPUT -> R.string.error_key_input
             AccountError.AUTHENTICATION -> R.string.error_authentication
             AccountError.FORBIDDEN -> R.string.error_forbidden
+            AccountError.PROFILE_UNAVAILABLE -> R.string.error_profile_unavailable
             AccountError.RATE_LIMITED -> R.string.error_rate_limited
             AccountError.NETWORK -> R.string.error_network
             AccountError.SERVICE_UNAVAILABLE -> R.string.error_unavailable
@@ -283,7 +290,7 @@ private fun AccountErrorText(error: AccountError) {
 }
 
 @StringRes
-private fun ProfileRole.label(): Int =
+internal fun ProfileRole.label(): Int =
     when (this) {
         ProfileRole.OWNER -> R.string.role_owner
         ProfileRole.EDITOR -> R.string.role_editor

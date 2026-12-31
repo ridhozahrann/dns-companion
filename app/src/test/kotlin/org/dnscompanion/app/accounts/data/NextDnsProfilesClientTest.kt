@@ -9,11 +9,17 @@ import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.ApiKey
+import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.accounts.domain.ProfileScope
+import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -29,6 +35,84 @@ class NextDnsProfilesClientTest {
             Clock.fixed(Instant.parse("2026-12-31T00:00:00Z"), ZoneOffset.UTC),
         )
     }
+
+    @Test
+    fun readsEncodedProfileWithTheMatchingKeyAndOnlyMapsSupportedData() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("office/a?b"))
+            enqueue(
+                """
+                {
+                  "data": {
+                    "id": "office/a?b",
+                    "name": "Work",
+                    "setup": {"linkedIp": {"updateToken": "synthetic-setup-token"}},
+                    "security": {"dnsRebinding": false, "aiThreatDetection": true, "newlyActiveDomains": "true"},
+                    "privacy": {"blocklists": [], "natives": [{"id": "synthetic-device", "unknown": true}]},
+                    "parentalControl": {
+                      "services": [{"id": "synthetic-service", "active": false, "recreation": true}],
+                      "recreation": {"timezone": "Europe/Paris", "times": {"saturday": {"start": "09:00:00", "end": "00:00:00"}}}
+                    },
+                    "settings": {"logs": {"drop": {"ip": true}, "retention": 604800, "location": "eu"}},
+                    "allowlist": [],
+                    "denylist": [{"id": "example.test", "active": false}],
+                    "rewrites": [{"id": "rw-fixture", "name": "printer.example.test", "type": "A", "content": "192.0.2.10"}]
+                  }
+                }
+                """.trimIndent(),
+            )
+
+            val profile = client.getProfile(scope, second)
+            assertEquals(scope, profile.scope)
+            assertEquals(false, profile.settings[ProfileSetting.DNS_REBINDING])
+            assertEquals(true, profile.settings[ProfileSetting.AI_THREATS])
+            assertNull(profile.settings[ProfileSetting.NEWLY_ACTIVE])
+            assertEquals(emptyList<String>(), profile.blocklists)
+            assertEquals(listOf("synthetic-device"), profile.nativeProtections)
+            assertNull(profile.parentalCategories)
+            assertEquals(true, profile.parentalServices?.single()?.recreation)
+            assertEquals(
+                "00:00:00",
+                profile.recreation
+                    ?.times
+                    ?.get(DayOfWeek.SATURDAY)
+                    ?.end,
+            )
+            assertEquals(604800L, profile.retentionSeconds)
+            assertEquals(false, profile.denylist?.single()?.active)
+            assertEquals("192.0.2.10", profile.rewrites?.single()?.answer)
+            assertFalse(profile.toString().contains("synthetic-setup-token"))
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/profiles/office%2Fa%3Fb", request.path)
+            assertEquals(second.key.value, request.getHeader("X-Api-Key"))
+        }
+
+    @Test
+    fun rejectsCredentialMismatchWrongReturnedProfileAndErrorEnvelopes() =
+        runTest {
+            val scope = ProfileScope(first.accountId, ProfileId("requested"))
+            assertEquals(AccountError.PROFILE_UNAVAILABLE, detailFailure(scope, second))
+            assertEquals(AccountError.PROFILE_UNAVAILABLE, detailFailure(scope.copy(profileId = ProfileId("..")), first))
+            assertEquals(0, server.requestCount)
+            enqueue("""{"data":{"id":"other"}}""")
+            enqueue("""{"data":{"id":"requested"},"errors":[{"code":"authRequired"}]}""")
+            enqueue("", 404)
+            assertEquals(AccountError.API_RESPONSE, detailFailure(scope, first))
+            assertEquals(AccountError.AUTHENTICATION, detailFailure(scope, first))
+            assertEquals(AccountError.PROFILE_UNAVAILABLE, detailFailure(scope, first))
+        }
+
+    private suspend fun detailFailure(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): AccountError =
+        try {
+            client.getProfile(scope, credential)
+            throw AssertionError("Expected a failed configuration read")
+        } catch (failure: AccountFailure) {
+            failure.error
+        }
 
     @Test
     fun scopesIdenticalProfileIdsAndCredentialsToEachRequest() =

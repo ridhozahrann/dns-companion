@@ -1,7 +1,7 @@
 # NextDNS API contract (verified documentation, 2026-12-31)
 Base https://api.nextdns.io; header X-Api-Key. Official API is beta. These are integration requirements, not a live-tested client.
 
-The account and profile selection increment uses only `GET /profiles`. It validates the key before writing an account locally and checks both HTTP status and an `errors` envelope. The production URL is fixed to the official HTTPS host and redirects are disabled. A local account UUID scopes every list operation. The endpoint lists profiles for the whole account and therefore does not take a profile ID. Treat profile IDs as opaque and scope a selected ID to its account. Source checked on 2026-12-31. [List profiles](https://docs.nextdns.io/api-reference/profiles/list) · [Responses and pagination](https://docs.nextdns.io/api-reference/responses).
+The account increment uses `GET /profiles` to validate keys and list accessible profiles. Profile Details uses `GET /profiles/{profile}` with the active account's key and the opaque profile ID encoded as a single path segment. Both reads inspect HTTP status and the `errors` envelope, use the fixed official HTTPS host, and disallow redirects. A detail response must carry the requested profile ID. The read mapper extracts documented configuration fields and drops the entire `setup` block, including any account-specific update token, before passing data to the app. Source checked on 2026-12-31. [List profiles](https://docs.nextdns.io/api-reference/profiles/list) · [Get a profile](https://docs.nextdns.io/api-reference/profiles/get) · [Responses and pagination](https://docs.nextdns.io/api-reference/responses).
 
 ## Profile routes
 Prefix P = /profiles/{profile}; path components URL-encoded. All JSON reads use data envelope unless documented otherwise. For requests that change state, inspect errors even when HTTP 200.
@@ -56,6 +56,7 @@ Logs: from/to, sort, limit 10–1000, cursor, device, status, search (case-sensi
 - https://docs.nextdns.io/api-reference/quickstart
 - https://docs.nextdns.io/api-reference/profiles/overview
 - https://docs.nextdns.io/api-reference/profiles/list
+- https://docs.nextdns.io/api-reference/profiles/get
 - https://docs.nextdns.io/api-reference/profiles/settings
 - https://docs.nextdns.io/api-reference/profiles/update
 - https://docs.nextdns.io/api-reference/profiles/domain-lists
