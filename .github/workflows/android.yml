@@ -24,7 +24,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/wrapper-validation@v6
       - name: Prepare Android SDK
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;36.0.0"'
       - name: Check formatting, lint, unit tests, and debug assembly
         run: sh ./gradlew --no-daemon spotlessCheck :app:lintDebug :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Store debug APK
