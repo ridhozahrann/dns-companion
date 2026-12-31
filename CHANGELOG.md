@@ -5,6 +5,21 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
+### Added
+- Allowlist/Denylist conflict detection (`exact` and `parent` domain matches, including paused status indicators) with O(1) indexed lookup.
+- Local-only profile color tags (`Default`, `Blue`, `Teal`, `Amber`, `Coral`, `Purple`) with 48dp accessible swatches in the quick profile switcher sheet, applied across `ProfileHeaderCard` and `CompactProfileBar` (cleared on *Clear all local data*).
+- `Undo` snackbar action after disabling or removing a domain rule in `Config`, re-applying the previous rule state via existing API mutations.
+- Pull-to-refresh on `Home` (`PullToRefreshBox`), matching `Config`, `Analytics`, and `Logs`.
+- `All settings` / `Enabled only` filter chips inside `Config` category detail views.
+- Floating `Back to top` / `↑ N new · Top` pill and keyboard auto-dismiss on scroll in `Logs`.
+- Unit tests for domain conflict detection (`DomainListsTest`) and profile color tag storage (`AppearanceSettingsTest`).
+
+### Changed
+- Domain list `Copy` button auto-resets after 1.5s, and domain list items use stable `key` + `animateItem()` transitions.
+- Replaced `LocalContext.current.getString(...)` with `LocalResources.current.getString(...)` in `ConfigPage` to satisfy Compose lint.
+
 ## [0.4.0] - 2026-12-31
 
 ### Added
