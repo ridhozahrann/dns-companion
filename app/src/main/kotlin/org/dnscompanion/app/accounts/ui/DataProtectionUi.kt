@@ -77,7 +77,10 @@ internal fun SnapshotsDialog(
             if (uri != null) {
                 try {
                     val raw =
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                        context.contentResolver
+                            .openInputStream(uri)
+                            ?.bufferedReader()
+                            ?.use { it.readText() }
                             ?: throw AccountFailure(AccountError.LOCAL_STORAGE)
                     val imported = onImportJson(raw)
                     previewTarget = imported.configuration

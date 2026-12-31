@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -22,10 +24,15 @@ import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
+import org.dnscompanion.app.accounts.domain.AnalyticsPage
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.LogEntry
+import org.dnscompanion.app.accounts.domain.LogPage
+import org.dnscompanion.app.accounts.domain.LogsQuery
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
@@ -35,6 +42,7 @@ import org.dnscompanion.app.accounts.domain.ProfileEditResult
 import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileMember
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRole
@@ -45,6 +53,7 @@ import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RewriteEditOutcome
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
+import org.dnscompanion.app.accounts.domain.SharedRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -565,6 +574,44 @@ class AccountsViewModelTest {
         override suspend fun readSetup(scope: ProfileScope): ProfileSetupInfo {
             error("Not exercised")
         }
+
+        override suspend fun readAnalytics(
+            scope: ProfileScope,
+            query: AnalyticsQuery,
+        ): AnalyticsPage = AnalyticsPage(query.dimension, emptyList(), null)
+
+        override suspend fun readLogs(
+            scope: ProfileScope,
+            query: LogsQuery,
+        ): LogPage = LogPage(emptyList(), null, null)
+
+        override fun streamLogs(
+            scope: ProfileScope,
+            lastEventId: String?,
+        ): Flow<LogEntry> = emptyFlow()
+
+        override suspend fun downloadLogsCsv(scope: ProfileScope): String = ""
+
+        override suspend fun clearLogs(scope: ProfileScope) = Unit
+
+        override suspend fun listMembers(scope: ProfileScope): List<ProfileMember> = emptyList()
+
+        override suspend fun inviteMember(
+            scope: ProfileScope,
+            email: String,
+            role: SharedRole,
+        ): List<ProfileMember> = emptyList()
+
+        override suspend fun updateMemberRole(
+            scope: ProfileScope,
+            email: String,
+            role: SharedRole,
+        ): List<ProfileMember> = emptyList()
+
+        override suspend fun revokeMember(
+            scope: ProfileScope,
+            email: String,
+        ): List<ProfileMember> = emptyList()
 
         override suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview = error("Not exercised")
 

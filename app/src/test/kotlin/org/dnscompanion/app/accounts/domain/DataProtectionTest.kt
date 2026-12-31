@@ -2,6 +2,8 @@
 
 package org.dnscompanion.app.accounts.domain
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.runTest
 import org.dnscompanion.app.accounts.data.BackupCodec
 import org.junit.Assert.assertEquals
@@ -136,8 +138,7 @@ class DataProtectionTest {
 
         override suspend fun readConfiguration(scope: ProfileScope): ProfileDetails = ProfileDetails(config, Instant.EPOCH)
 
-        override suspend fun readConfigurationForCompare(scope: ProfileScope): ProfileDetails =
-            ProfileDetails(config, Instant.EPOCH)
+        override suspend fun readConfigurationForCompare(scope: ProfileScope): ProfileDetails = ProfileDetails(config, Instant.EPOCH)
 
         override suspend fun updateSecuritySetting(
             scope: ProfileScope,
@@ -271,6 +272,44 @@ class DataProtectionTest {
         ): SettingUpdateResult = error("Not exercised")
 
         override suspend fun readSetup(scope: ProfileScope): ProfileSetupInfo = error("Not exercised")
+
+        override suspend fun readAnalytics(
+            scope: ProfileScope,
+            query: AnalyticsQuery,
+        ): AnalyticsPage = error("Not exercised")
+
+        override suspend fun readLogs(
+            scope: ProfileScope,
+            query: LogsQuery,
+        ): LogPage = error("Not exercised")
+
+        override fun streamLogs(
+            scope: ProfileScope,
+            lastEventId: String?,
+        ): Flow<LogEntry> = emptyFlow()
+
+        override suspend fun downloadLogsCsv(scope: ProfileScope): String = error("Not exercised")
+
+        override suspend fun clearLogs(scope: ProfileScope) = error("Not exercised")
+
+        override suspend fun listMembers(scope: ProfileScope): List<ProfileMember> = emptyList()
+
+        override suspend fun inviteMember(
+            scope: ProfileScope,
+            email: String,
+            role: SharedRole,
+        ): List<ProfileMember> = error("Not exercised")
+
+        override suspend fun updateMemberRole(
+            scope: ProfileScope,
+            email: String,
+            role: SharedRole,
+        ): List<ProfileMember> = error("Not exercised")
+
+        override suspend fun revokeMember(
+            scope: ProfileScope,
+            email: String,
+        ): List<ProfileMember> = error("Not exercised")
 
         override suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview = error("Not exercised")
 

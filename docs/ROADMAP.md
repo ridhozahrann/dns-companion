@@ -10,7 +10,9 @@ Phase 2 implementation is complete: F02 security settings, F03 privacy switches/
 
 Phase 3 implementation is complete: F11 local Keystore-encrypted snapshots (10 per profile, cascaded on account removal), redacted JSON backup export/import (version + SHA-256 fingerprint + secret-key scrubbing), F12 read-only profile comparison (`Changed only` toggle), and `MutationCoordinator` for step-by-step non-atomic restoration reporting.
 
-Phase 4 implementation is complete: F10 versioned preset manifests (3 clean-room starter references plus SAF JSON import/export, secret scrubbing, retired-field and catalog validation, selective preview/apply) and F15 account-scoped bulk editing with preflight, read-only skipping, cancellation, and per-target outcome reporting. Verification runs on GitHub Actions.
+Phase 4 implementation is complete: F10 versioned preset manifests (3 clean-room starter references plus SAF JSON import/export, secret scrubbing, retired-field and catalog validation, selective preview/apply) and F15 account-scoped bulk editing with preflight, read-only skipping, cancellation, and per-target outcome reporting.
+
+Phase 5 implementation is complete: F08 analytics (`null` vs `0`, cursor pagination), F09 query logs (omitted privacy fields, bounded in-memory SSE live stream cancelled on dismiss, unauthenticated CSV download without forwarding `X-Api-Key`, irreversible clear confirmation), and F14 owner-only sharing (`GET`/`POST`/`PATCH`/`DELETE /access` with URL-encoded email). All F01–F15 feature families are now implemented and ready for Phase 6 polish and CI verification.
 
 | Phase | Deliverables | Exit criteria |
 |---|---|---|

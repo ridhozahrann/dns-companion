@@ -96,6 +96,9 @@ internal fun ProfileDetailsScreen(
     onOpenSnapshots: (() -> Unit)? = null,
     onOpenCompare: (() -> Unit)? = null,
     onOpenPresets: (() -> Unit)? = null,
+    onOpenAnalytics: (() -> Unit)? = null,
+    onOpenLogs: (() -> Unit)? = null,
+    onOpenSharing: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
@@ -183,6 +186,21 @@ internal fun ProfileDetailsScreen(
                         if (onOpenPresets != null) {
                             TextButton(onClick = onOpenPresets, enabled = !isBusy) {
                                 Text(stringResource(R.string.presets_open))
+                            }
+                        }
+                        if (onOpenAnalytics != null) {
+                            TextButton(onClick = onOpenAnalytics, enabled = !isBusy) {
+                                Text(stringResource(R.string.analytics_open))
+                            }
+                        }
+                        if (onOpenLogs != null) {
+                            TextButton(onClick = onOpenLogs, enabled = !isBusy) {
+                                Text(stringResource(R.string.logs_open))
+                            }
+                        }
+                        if (onOpenSharing != null) {
+                            TextButton(onClick = onOpenSharing, enabled = !isBusy) {
+                                Text(stringResource(R.string.sharing_open))
                             }
                         }
                     }

@@ -54,7 +54,11 @@ class SnapshotsFileTest {
 
                 assertFalse(file.readText().contains(secretDomain))
                 assertEquals(MAX_SNAPSHOTS_PER_PROFILE, repo.listSnapshots(scope).size)
-                val savedAllowlist = repo.listSnapshots(scope).first().configuration.allowlist
+                val savedAllowlist =
+                    repo
+                        .listSnapshots(scope)
+                        .first()
+                        .configuration.allowlist
                 assertEquals(listOf(ProfileRule(secretDomain, true)), savedAllowlist)
 
                 repo.deleteAccountSnapshots(scope.accountId)

@@ -106,3 +106,9 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Unit tests cover `PresetCodec` round-trip, future schema rejection, secret-key scrubbing, `PresetPlanner.preview` skipping retired fields (`security.googleSafeBrowsing`) and missing catalog IDs with reasons, and `BulkEditCoordinator.execute` reporting `VERIFIED`, `FAILED`, and `SKIPPED` (viewer) independently across targets.
 - An emulator UI test verifies `PresetsDialog` renders curated preset metadata and surfaces skipped reasons after preview.
 - Local Gradle execution was skipped per user preference; CI verification runs on GitHub Actions upon pushing Phase 4.
+
+## Phase 5 observability and sharing checks (F08, F09, F14)
+
+- MockWebServer tests verify analytics `null` vs `0` and pagination cursors, logs with omitted privacy fields and `LiveLogBuffer` capping/preservation, unauthenticated CSV downloads (asserting `X-Api-Key` is `null` on the second MockWebServer), and sharing with URL-encoded email (`user+tag@example.com`).
+- Emulator UI tests verify `ClearLogsDialog` irreversible warning + confirmation and `SharingDialog` owner-only restriction for non-owners.
+- Lightweight `spotlessApply` was run locally to normalize Kotlin formatting across Phases 1–5 without running local compilation, lint, or emulators; full verification runs on GitHub Actions.

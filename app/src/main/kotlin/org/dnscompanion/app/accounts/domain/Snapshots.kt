@@ -54,8 +54,18 @@ object ConfigurationFingerprint {
                     .forEach { (k, v) -> append("${k.name}=$v;") }
                 append("|retention:").append(configuration.retentionSeconds ?: "")
                 append("|location:").append(configuration.logLocation ?: "")
-                append("|blocklists:").append(configuration.blocklists.orEmpty().sorted().joinToString(","))
-                append("|natives:").append(configuration.nativeProtections.orEmpty().sorted().joinToString(","))
+                append("|blocklists:").append(
+                    configuration.blocklists
+                        .orEmpty()
+                        .sorted()
+                        .joinToString(","),
+                )
+                append("|natives:").append(
+                    configuration.nativeProtections
+                        .orEmpty()
+                        .sorted()
+                        .joinToString(","),
+                )
                 append("|services:")
                 configuration.parentalServices
                     .orEmpty()

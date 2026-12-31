@@ -5,6 +5,10 @@ package org.dnscompanion.app.accounts.data
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -16,10 +20,15 @@ import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
+import org.dnscompanion.app.accounts.domain.AnalyticsPage
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.LogEntry
+import org.dnscompanion.app.accounts.domain.LogPage
+import org.dnscompanion.app.accounts.domain.LogsQuery
 import org.dnscompanion.app.accounts.domain.MAX_DOMAIN_LIST_BODY_BYTES
 import org.dnscompanion.app.accounts.domain.MAX_DOMAIN_LIST_ENTRIES
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
@@ -32,6 +41,7 @@ import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileMember
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
@@ -42,6 +52,7 @@ import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationScheduleValidator
 import org.dnscompanion.app.accounts.domain.RewriteEditOutcome
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
+import org.dnscompanion.app.accounts.domain.SharedRole
 import java.time.Clock
 import java.util.UUID
 
@@ -200,6 +211,59 @@ internal interface ProfilesApi {
         scope: ProfileScope,
         credential: AccountCredential,
     ): ProfileSetupInfo
+
+    suspend fun getAnalytics(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        query: AnalyticsQuery,
+    ): AnalyticsPage
+
+    suspend fun getLogs(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        query: LogsQuery,
+    ): LogPage
+
+    fun streamLogs(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        lastEventId: String?,
+    ): Flow<LogEntry>
+
+    suspend fun downloadLogsCsv(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): String
+
+    suspend fun clearLogs(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    )
+
+    suspend fun listMembers(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): List<ProfileMember>
+
+    suspend fun inviteMember(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        email: String,
+        role: SharedRole,
+    )
+
+    suspend fun updateMemberRole(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        email: String,
+        role: SharedRole,
+    )
+
+    suspend fun revokeMember(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        email: String,
+    )
 
     suspend fun createProfile(
         credential: AccountCredential,
@@ -662,6 +726,120 @@ internal class AccountsRepository(
         withContext(io) { checkActiveScope(scope) }
         return info.copy(fetchedAt = fetchedAt)
     }
+
+    override suspend fun readAnalytics(
+        scope: ProfileScope,
+        query: AnalyticsQuery,
+    ): AnalyticsPage {
+        val credential =
+            withContext(io) {
+                checkActiveScope(scope)
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val page = api.getAnalytics(scope, credential, query)
+        withContext(io) { checkActiveScope(scope) }
+        return page
+    }
+
+    override suspend fun readLogs(
+        scope: ProfileScope,
+        query: LogsQuery,
+    ): LogPage {
+        val credential =
+            withContext(io) {
+                checkActiveScope(scope)
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val page = api.getLogs(scope, credential, query)
+        withContext(io) { checkActiveScope(scope) }
+        return page
+    }
+
+    override fun streamLogs(
+        scope: ProfileScope,
+        lastEventId: String?,
+    ): Flow<LogEntry> =
+        flow {
+            checkActiveScope(scope)
+            val credential = AccountCredential(scope.accountId, store.key(scope.accountId))
+            emitAll(api.streamLogs(scope, credential, lastEventId))
+        }.flowOn(io)
+
+    override suspend fun downloadLogsCsv(scope: ProfileScope): String {
+        val credential =
+            withContext(io) {
+                checkActiveScope(scope)
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val csv = api.downloadLogsCsv(scope, credential)
+        withContext(io) { checkActiveScope(scope) }
+        return csv
+    }
+
+    override suspend fun clearLogs(scope: ProfileScope) =
+        edits.withLock {
+            val credential =
+                withContext(io) {
+                    checkActiveScope(scope)
+                    AccountCredential(scope.accountId, store.key(scope.accountId))
+                }
+            api.clearLogs(scope, credential)
+        }
+
+    override suspend fun listMembers(scope: ProfileScope): List<ProfileMember> {
+        val credential =
+            withContext(io) {
+                checkActiveScope(scope)
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val members = api.listMembers(scope, credential)
+        withContext(io) { checkActiveScope(scope) }
+        return members
+    }
+
+    override suspend fun inviteMember(
+        scope: ProfileScope,
+        email: String,
+        role: SharedRole,
+    ): List<ProfileMember> =
+        edits.withLock {
+            val credential =
+                withContext(io) {
+                    checkActiveScope(scope)
+                    AccountCredential(scope.accountId, store.key(scope.accountId))
+                }
+            api.inviteMember(scope, credential, email, role)
+            api.listMembers(scope, credential)
+        }
+
+    override suspend fun updateMemberRole(
+        scope: ProfileScope,
+        email: String,
+        role: SharedRole,
+    ): List<ProfileMember> =
+        edits.withLock {
+            val credential =
+                withContext(io) {
+                    checkActiveScope(scope)
+                    AccountCredential(scope.accountId, store.key(scope.accountId))
+                }
+            api.updateMemberRole(scope, credential, email, role)
+            api.listMembers(scope, credential)
+        }
+
+    override suspend fun revokeMember(
+        scope: ProfileScope,
+        email: String,
+    ): List<ProfileMember> =
+        edits.withLock {
+            val credential =
+                withContext(io) {
+                    checkActiveScope(scope)
+                    AccountCredential(scope.accountId, store.key(scope.accountId))
+                }
+            api.revokeMember(scope, credential, email)
+            api.listMembers(scope, credential)
+        }
 
     private fun catalogSelection(
         configuration: ProfileConfiguration,

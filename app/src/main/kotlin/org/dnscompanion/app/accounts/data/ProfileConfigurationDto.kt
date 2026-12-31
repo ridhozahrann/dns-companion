@@ -3,20 +3,30 @@
 package org.dnscompanion.app.accounts.data
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.AnalyticsDimension
+import org.dnscompanion.app.accounts.domain.AnalyticsEntry
+import org.dnscompanion.app.accounts.domain.AnalyticsPage
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.LogEntry
+import org.dnscompanion.app.accounts.domain.LogPage
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileGroup
+import org.dnscompanion.app.accounts.domain.ProfileMember
 import org.dnscompanion.app.accounts.domain.ProfileRewrite
+import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
@@ -147,6 +157,84 @@ internal fun readSetupInfo(
         linkedIpDdns = dto.linkedIp?.ddns?.takeIf { it.isNotBlank() },
     )
 }
+
+internal fun readAnalyticsPage(
+    dimension: AnalyticsDimension,
+    data: JsonElement,
+    meta: JsonElement?,
+): AnalyticsPage {
+    val array = data as? JsonArray ?: throw AccountFailure(AccountError.API_RESPONSE)
+    val entries =
+        array.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val id =
+                obj.stringField("id")
+                    ?: obj.stringField("status")
+                    ?: obj.stringField("protocol")
+                    ?: obj.stringField("domain")
+                    ?: obj.stringField("device")
+                    ?: obj.stringField("name")
+                    ?: return@mapNotNull null
+            val queries = (obj["queries"] as? JsonPrimitive)?.longOrNull
+            AnalyticsEntry(id = id, label = obj.stringField("name"), queries = queries)
+        }
+    val cursor = (meta as? JsonObject)?.section("pagination")?.stringField("cursor")
+    return AnalyticsPage(dimension = dimension, entries = entries, nextCursor = cursor)
+}
+
+internal fun readLogPage(
+    data: JsonElement,
+    meta: JsonElement?,
+): LogPage {
+    val array = data as? JsonArray ?: throw AccountFailure(AccountError.API_RESPONSE)
+    val entries = array.map { readLogEntry(it) }
+    val metaObj = meta as? JsonObject
+    val cursor = metaObj?.section("pagination")?.stringField("cursor")
+    val streamId = metaObj?.section("stream")?.stringField("id")
+    return LogPage(entries = entries, nextCursor = cursor, streamId = streamId)
+}
+
+internal fun readLogEntry(data: JsonElement): LogEntry {
+    val obj = data as? JsonObject ?: throw AccountFailure(AccountError.API_RESPONSE)
+    val timestamp = obj.stringField("timestamp") ?: ""
+    val device = obj.section("device")
+    val reasonsArray = obj["reasons"] as? JsonArray
+    val reasons =
+        reasonsArray
+            ?.mapNotNull { (it as? JsonObject)?.stringField("id") ?: (it as? JsonPrimitive)?.contentOrNull }
+            .orEmpty()
+    return LogEntry(
+        timestamp = timestamp,
+        domain = obj.stringField("domain"),
+        root = obj.stringField("root"),
+        status = obj.stringField("status"),
+        protocol = obj.stringField("protocol"),
+        encrypted = (obj["encrypted"] as? JsonPrimitive)?.booleanOrNull,
+        clientIp = obj.stringField("clientIp"),
+        deviceName = device?.stringField("name"),
+        deviceId = device?.stringField("id"),
+        reasons = reasons,
+    )
+}
+
+internal fun readDownloadUrl(data: JsonElement): String {
+    val obj = data as? JsonObject ?: throw AccountFailure(AccountError.API_RESPONSE)
+    return obj.stringField("url") ?: throw AccountFailure(AccountError.API_RESPONSE)
+}
+
+internal fun readMembers(data: JsonElement): List<ProfileMember> =
+    apiJson.decodeFromJsonElement<List<MemberDto>>(data).map { dto ->
+        val role =
+            when (dto.role) {
+                "owner" -> ProfileRole.OWNER
+                "editor" -> ProfileRole.EDITOR
+                "viewer" -> ProfileRole.VIEWER
+                else -> ProfileRole.UNKNOWN
+            }
+        ProfileMember(email = dto.email, role = role, pending = dto.pending ?: false)
+    }
+
+private fun JsonObject.stringField(field: String): String? = (this[field] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
 
 internal fun readConfiguration(
     data: JsonElement,
@@ -292,6 +380,13 @@ private data class ProfileSetupDto(
 private data class LinkedIpDto(
     val servers: List<String>? = null,
     val ddns: String? = null,
+)
+
+@Serializable
+private data class MemberDto(
+    val email: String,
+    val role: String? = null,
+    val pending: Boolean? = null,
 )
 
 @Serializable

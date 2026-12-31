@@ -2,6 +2,9 @@
 
 package org.dnscompanion.app.accounts.data
 
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -14,6 +17,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -24,14 +28,20 @@ import okio.BufferedSink
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
+import org.dnscompanion.app.accounts.domain.AnalyticsPage
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.LogEntry
+import org.dnscompanion.app.accounts.domain.LogPage
+import org.dnscompanion.app.accounts.domain.LogsQuery
 import org.dnscompanion.app.accounts.domain.MAX_DOMAIN_LIST_BODY_BYTES
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileMember
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
@@ -39,6 +49,7 @@ import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
+import org.dnscompanion.app.accounts.domain.SharedRole
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -64,6 +75,22 @@ internal class NextDnsProfilesClient(
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
             .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    private val downloadHttp =
+        OkHttpClient
+            .Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .callTimeout(30, TimeUnit.SECONDS)
+            .build()
+    private val streamHttp =
+        OkHttpClient
+            .Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .readTimeout(0, TimeUnit.SECONDS)
             .build()
     private val retryAt = AtomicReference(Instant.EPOCH)
 
@@ -468,6 +495,256 @@ internal class NextDnsProfilesClient(
         return exchange(endpoint, credential, scope) { data -> readSetupInfo(requireData(data), scope) }
     }
 
+    override suspend fun getAnalytics(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        query: AnalyticsQuery,
+    ): AnalyticsPage {
+        val builder =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("analytics")
+                .addPathSegment(query.dimension.path)
+                .addQueryParameter("from", query.from)
+        query.to?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("to", it) }
+        query.device?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("device", it) }
+        query.limit?.let { builder.addQueryParameter("limit", it.toString()) }
+        query.cursor?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("cursor", it) }
+        return exchangeEnvelope(builder.build(), credential, scope) { envelope ->
+            readAnalyticsPage(query.dimension, requireData(envelope.data), envelope.meta)
+        }
+    }
+
+    override suspend fun getLogs(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        query: LogsQuery,
+    ): LogPage {
+        val builder =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("logs")
+                .addQueryParameter("limit", query.limit.coerceIn(10, 1000).toString())
+        query.from?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("from", it) }
+        query.to?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("to", it) }
+        query.sort?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("sort", it) }
+        query.cursor?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("cursor", it) }
+        query.device?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("device", it) }
+        query.status?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("status", it) }
+        query.search?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("search", it) }
+        if (query.raw) builder.addQueryParameter("raw", "true")
+        return exchangeEnvelope(builder.build(), credential, scope) { envelope ->
+            readLogPage(requireData(envelope.data), envelope.meta)
+        }
+    }
+
+    override fun streamLogs(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        lastEventId: String?,
+    ): Flow<LogEntry> =
+        callbackFlow {
+            val endpoint =
+                profileUrl(scope, credential)
+                    .newBuilder()
+                    .addPathSegment("logs")
+                    .addPathSegment("stream")
+                    .build()
+            val reqBuilder =
+                Request
+                    .Builder()
+                    .url(endpoint)
+                    .header("X-Api-Key", credential.key.value)
+                    .header("Accept", "text/event-stream")
+            lastEventId?.takeIf { it.isNotBlank() }?.let { reqBuilder.header("Last-Event-ID", it) }
+            val call = streamHttp.newCall(reqBuilder.build())
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(
+                        call: Call,
+                        e: IOException,
+                    ) {
+                        close(AccountFailure(AccountError.NETWORK))
+                    }
+
+                    override fun onResponse(
+                        call: Call,
+                        response: Response,
+                    ) {
+                        response.use {
+                            if (!response.isSuccessful) {
+                                close(AccountFailure(AccountError.API_RESPONSE))
+                                return
+                            }
+                            val source = response.body.source()
+                            try {
+                                while (!source.exhausted()) {
+                                    val line = source.readUtf8Line() ?: break
+                                    if (line.startsWith("data:")) {
+                                        val payload = line.removePrefix("data:").trim()
+                                        if (payload.isNotEmpty()) {
+                                            try {
+                                                trySend(readLogEntry(apiJson.parseToJsonElement(payload)))
+                                            } catch (_: SerializationException) {
+                                                // Skip malformed single SSE event line safely.
+                                            }
+                                        }
+                                    }
+                                }
+                                close()
+                            } catch (e: IOException) {
+                                close(AccountFailure(AccountError.NETWORK))
+                            }
+                        }
+                    }
+                },
+            )
+            awaitClose { call.cancel() }
+        }
+
+    override suspend fun downloadLogsCsv(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): String {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("logs")
+                .addPathSegment("download")
+                .addQueryParameter("redirect", "0")
+                .build()
+        val downloadUrl = exchange(endpoint, credential, scope) { data -> readDownloadUrl(requireData(data)) }
+        val parsed = downloadUrl.toHttpUrlOrNull() ?: throw AccountFailure(AccountError.API_RESPONSE)
+        val allowLoopbackHttp =
+            !url.isHttps && (url.host == "localhost" || url.host == "127.0.0.1") && !parsed.isHttps
+        if (!parsed.isHttps && !allowLoopbackHttp) {
+            throw AccountFailure(AccountError.API_RESPONSE)
+        }
+        return suspendCancellableCoroutine { continuation ->
+            // Separate unauthenticated client: never forward X-Api-Key to the download URL.
+            val request = Request.Builder().url(parsed).build()
+            val call = downloadHttp.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(
+                        call: Call,
+                        e: IOException,
+                    ) {
+                        continuation.resumeWithException(AccountFailure(AccountError.NETWORK))
+                    }
+
+                    override fun onResponse(
+                        call: Call,
+                        response: Response,
+                    ) {
+                        response.use {
+                            if (!continuation.isActive) return
+                            if (!response.isSuccessful) {
+                                continuation.resumeWithException(AccountFailure(AccountError.API_RESPONSE))
+                                return
+                            }
+                            try {
+                                continuation.resume(response.body.string())
+                            } catch (_: IOException) {
+                                continuation.resumeWithException(AccountFailure(AccountError.NETWORK))
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    override suspend fun clearLogs(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("logs")
+                .build()
+        exchange(
+            endpoint,
+            credential,
+            scope,
+            "DELETE",
+            SingleAttemptBody(ByteArray(0).toRequestBody()),
+            acceptNoContent = true,
+        ) { Unit }
+    }
+
+    override suspend fun listMembers(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): List<ProfileMember> {
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment("access").build()
+        return exchange(endpoint, credential, scope) { data -> readMembers(requireData(data)) }
+    }
+
+    override suspend fun inviteMember(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        email: String,
+        role: SharedRole,
+    ) {
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment("access").build()
+        val payload =
+            buildJsonObject {
+                put("email", email)
+                put("role", role.apiValue)
+            }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(
+            endpoint,
+            credential,
+            scope,
+            "POST",
+            body,
+            acceptNoContent = true,
+            duplicateError = AccountError.DUPLICATE_ENTRY,
+        ) { Unit }
+    }
+
+    override suspend fun updateMemberRole(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        email: String,
+        role: SharedRole,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("access")
+                .addPathSegment(email)
+                .build()
+        val payload = buildJsonObject { put("role", role.apiValue) }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
+    override suspend fun revokeMember(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        email: String,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("access")
+                .addPathSegment(email)
+                .build()
+        exchange(
+            endpoint,
+            credential,
+            scope,
+            "DELETE",
+            SingleAttemptBody(ByteArray(0).toRequestBody()),
+            acceptNoContent = true,
+        ) { Unit }
+    }
+
     override suspend fun createProfile(
         credential: AccountCredential,
         name: String?,
@@ -583,6 +860,90 @@ internal class NextDnsProfilesClient(
             )
         }
 
+    private suspend fun <T> exchangeEnvelope(
+        endpoint: HttpUrl,
+        credential: AccountCredential,
+        scope: ProfileScope? = null,
+        decode: (ReadEnvelope) -> T,
+    ): T =
+        suspendCancellableCoroutine { continuation ->
+            if (clock.instant().isBefore(retryAt.get())) {
+                continuation.resumeWithException(AccountFailure(AccountError.RATE_LIMITED))
+                return@suspendCancellableCoroutine
+            }
+            val request =
+                Request
+                    .Builder()
+                    .url(endpoint)
+                    .header("X-Api-Key", credential.key.value)
+                    .tag(AccountId::class.java, credential.accountId)
+                    .tag(ProfileScope::class.java, scope)
+                    .get()
+                    .build()
+            val call = http.newCall(request)
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(
+                object : Callback {
+                    override fun onFailure(
+                        call: Call,
+                        e: IOException,
+                    ) {
+                        continuation.resumeWithException(AccountFailure(AccountError.NETWORK))
+                    }
+
+                    override fun onResponse(
+                        call: Call,
+                        response: Response,
+                    ) {
+                        response.use {
+                            if (!continuation.isActive) return
+                            try {
+                                val envelope = readEnvelope(response, profileRequest = scope != null)
+                                continuation.resume(decode(envelope))
+                            } catch (_: SerializationException) {
+                                continuation.resumeWithException(AccountFailure(AccountError.API_RESPONSE))
+                            } catch (failure: AccountFailure) {
+                                continuation.resumeWithException(failure)
+                            } catch (_: IOException) {
+                                continuation.resumeWithException(AccountFailure(AccountError.NETWORK))
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+    private fun readEnvelope(
+        response: Response,
+        profileRequest: Boolean,
+    ): ReadEnvelope {
+        if (response.code == 429) limitRequests(response.header("Retry-After"))
+        val body = response.peekBody(MAX_RESPONSE_BYTES + 1)
+        val envelope =
+            if (body.contentLength() <= MAX_RESPONSE_BYTES) {
+                try {
+                    apiJson.decodeFromString<ReadEnvelope>(body.string())
+                } catch (_: SerializationException) {
+                    null
+                }
+            } else {
+                null
+            }
+        val codes = envelope?.errors.orEmpty().map { it.code }
+        when {
+            response.code == 429 || "rateLimit" in codes -> {
+                if (response.code != 429) limitRequests(response.header("Retry-After"))
+                throw AccountFailure(AccountError.RATE_LIMITED)
+            }
+            response.code == 401 || "authRequired" in codes -> throw AccountFailure(AccountError.AUTHENTICATION)
+            response.code == 403 || "insufficientRole" in codes -> throw AccountFailure(AccountError.FORBIDDEN)
+            profileRequest && response.code == 404 -> throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+            response.code >= 500 || "timeout" in codes -> throw AccountFailure(AccountError.SERVICE_UNAVAILABLE)
+            !response.isSuccessful || codes.isNotEmpty() -> throw AccountFailure(AccountError.API_RESPONSE)
+        }
+        return envelope ?: throw AccountFailure(AccountError.API_RESPONSE)
+    }
+
     private fun readResponse(
         response: Response,
         profileRequest: Boolean,
@@ -664,6 +1025,7 @@ internal class NextDnsProfilesClient(
 @Serializable
 private data class ReadEnvelope(
     val data: JsonElement? = null,
+    val meta: JsonElement? = null,
     val errors: List<ApiErrorDto> = emptyList(),
 )
 

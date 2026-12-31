@@ -2,6 +2,7 @@
 
 package org.dnscompanion.app.accounts.domain
 
+import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
 @JvmInline
@@ -234,6 +235,44 @@ interface AccountRepository {
     ): SettingUpdateResult
 
     suspend fun readSetup(scope: ProfileScope): ProfileSetupInfo
+
+    suspend fun readAnalytics(
+        scope: ProfileScope,
+        query: AnalyticsQuery,
+    ): AnalyticsPage
+
+    suspend fun readLogs(
+        scope: ProfileScope,
+        query: LogsQuery,
+    ): LogPage
+
+    fun streamLogs(
+        scope: ProfileScope,
+        lastEventId: String? = null,
+    ): Flow<LogEntry>
+
+    suspend fun downloadLogsCsv(scope: ProfileScope): String
+
+    suspend fun clearLogs(scope: ProfileScope)
+
+    suspend fun listMembers(scope: ProfileScope): List<ProfileMember>
+
+    suspend fun inviteMember(
+        scope: ProfileScope,
+        email: String,
+        role: SharedRole,
+    ): List<ProfileMember>
+
+    suspend fun updateMemberRole(
+        scope: ProfileScope,
+        email: String,
+        role: SharedRole,
+    ): List<ProfileMember>
+
+    suspend fun revokeMember(
+        scope: ProfileScope,
+        email: String,
+    ): List<ProfileMember>
 
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
 

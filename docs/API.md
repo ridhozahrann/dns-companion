@@ -57,6 +57,12 @@ Parental toggles send a single boolean (`safeSearch`, `youtubeRestrictedMode`, `
 - **F07 Settings:** Boolean toggles route to `PATCH P/settings/logs`, `P/settings/logs/drop`, `P/settings/performance`, `P/settings/blockPage`, or `P/settings` (`bav`, `web3`, `csam`). Log retention validates against the 9 documented second values; log storage location validates `us`/`eu`/`ch` with an explicit history-loss warning before confirmation.
 - **F13 Setup:** `GET /profiles/{profile}/setup` maps `ipv4`, `ipv6`, `dnscrypt`, `linkedIp.servers`, and `linkedIp.ddns`, derives `<profileId>.dns.nextdns.io`, and strictly drops `linkedIp.updateToken`.
 
+### Phase 5 observability and sharing (F08, F09, F14)
+
+- **F08 Analytics:** `GET /profiles/{profile}/analytics/{dimension}` preserves `null` vs `0` query counts and opaque `meta.pagination.cursor`.
+- **F09 Logs:** `GET /profiles/{profile}/logs` keeps all privacy-omittable fields nullable and captures `meta.stream.id`. `GET /profiles/{profile}/logs/stream` runs via a cancellable SSE `callbackFlow` into a bounded 500-entry in-memory buffer without deduplicating distinct entries by event ID. `GET /profiles/{profile}/logs/download?redirect=0` fetches the CSV URL via a separate unauthenticated `OkHttpClient` so `X-Api-Key` is never forwarded. `DELETE /profiles/{profile}/logs` requires owner/editor and explicit irreversible confirmation.
+- **F14 Sharing:** Owner-only `GET`/`POST`/`PATCH`/`DELETE /profiles/{profile}/access` with URL-encoded email path segments, 50-member limit, role re-read verification, and explicit revoke confirmation.
+
 ## Field allowlist
 Security: threatIntelligenceFeeds, aiThreatDetection, cryptojacking, dnsRebinding, nrd, newlyActiveDomains, algorithmicallyGeneratedDomains, ddns, freeHostingDomains, tunnelingEndpoints, dataDropServices, residentialHosting, untrustedCertificates, dnsPayloadDelivery, decentralizedWebGateways, highRiskTlds, parking. All boolean. Preview fields labeled. Legacy googleSafeBrowsing/idnHomographs/typosquatting/dga are ignored by server: never write. Manual TLD blocking uses bare TLD in denylist; not legacy security.tlds. CSAM canonical settings.csam, not security.csam.
 

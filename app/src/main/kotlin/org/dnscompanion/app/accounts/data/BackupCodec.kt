@@ -111,8 +111,7 @@ internal object BackupCodec {
         )
     }
 
-    internal fun encodeConfiguration(configuration: ProfileConfiguration): String =
-        backupJson.encodeToString(configuration.toDto())
+    internal fun encodeConfiguration(configuration: ProfileConfiguration): String = backupJson.encodeToString(configuration.toDto())
 
     internal fun decodeConfiguration(
         raw: String,

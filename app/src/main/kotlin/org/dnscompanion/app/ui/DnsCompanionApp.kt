@@ -36,27 +36,36 @@ import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.AnalyticsDimension
+import org.dnscompanion.app.accounts.domain.AnalyticsPage
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.BulkExecutionSummary
 import org.dnscompanion.app.accounts.domain.BulkTargetPreflight
 import org.dnscompanion.app.accounts.domain.ConfigurationComparison
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.LogPage
+import org.dnscompanion.app.accounts.domain.LogsQuery
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
+import org.dnscompanion.app.accounts.domain.ProfileMember
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.ProfileSnapshot
 import org.dnscompanion.app.accounts.domain.RestorationOutcome
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
 import org.dnscompanion.app.accounts.ui.AccountsScreen
 import org.dnscompanion.app.accounts.ui.AccountsViewModel
+import org.dnscompanion.app.accounts.ui.AnalyticsDialog
 import org.dnscompanion.app.accounts.ui.BulkEditDialog
 import org.dnscompanion.app.accounts.ui.CatalogState
 import org.dnscompanion.app.accounts.ui.CompareProfilesDialog
+import org.dnscompanion.app.accounts.ui.LogsDialog
 import org.dnscompanion.app.accounts.ui.PresetsDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.ProfileSetupScreen
 import org.dnscompanion.app.accounts.ui.ProfileSetupState
 import org.dnscompanion.app.accounts.ui.SettingUpdateOutcome
+import org.dnscompanion.app.accounts.ui.SharingDialog
 import org.dnscompanion.app.accounts.ui.SnapshotsDialog
 
 private const val WELCOME = "welcome"
@@ -150,6 +159,18 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                     var compareError by remember(profile.scope) { mutableStateOf<AccountError?>(null) }
                     var showPresets by remember(profile.scope) { mutableStateOf(false) }
                     var presetOutcome by remember(profile.scope) { mutableStateOf<RestorationOutcome?>(null) }
+                    var showAnalytics by remember(profile.scope) { mutableStateOf(false) }
+                    var analyticsLoading by remember(profile.scope) { mutableStateOf(false) }
+                    var analyticsPage by remember(profile.scope) { mutableStateOf<AnalyticsPage?>(null) }
+                    var analyticsError by remember(profile.scope) { mutableStateOf<AccountError?>(null) }
+                    var showLogs by remember(profile.scope) { mutableStateOf(false) }
+                    var logsLoading by remember(profile.scope) { mutableStateOf(false) }
+                    var logsPage by remember(profile.scope) { mutableStateOf<LogPage?>(null) }
+                    var logsError by remember(profile.scope) { mutableStateOf<AccountError?>(null) }
+                    var showSharing by remember(profile.scope) { mutableStateOf(false) }
+                    var sharingBusy by remember(profile.scope) { mutableStateOf(false) }
+                    var members by remember(profile.scope) { mutableStateOf<List<ProfileMember>?>(null) }
+                    var sharingError by remember(profile.scope) { mutableStateOf<AccountError?>(null) }
                     val coroutineScope = rememberCoroutineScope()
                     val runMutation: (ProfileSetting?, suspend () -> SettingUpdateOutcome) -> Unit = { setting, call ->
                         if (pendingSetting == null && !busyAction) {
@@ -305,6 +326,52 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                                 showPresets = true
                                 presetOutcome = null
                             },
+                            onOpenAnalytics = {
+                                showAnalytics = true
+                                analyticsError = null
+                                analyticsLoading = true
+                                coroutineScope.launch {
+                                    try {
+                                        analyticsPage =
+                                            accounts.readAnalytics(
+                                                profile.scope,
+                                                AnalyticsQuery(AnalyticsDimension.STATUS),
+                                            )
+                                    } catch (failure: AccountFailure) {
+                                        analyticsError = failure.error
+                                    } finally {
+                                        analyticsLoading = false
+                                    }
+                                }
+                            },
+                            onOpenLogs = {
+                                showLogs = true
+                                logsError = null
+                                logsLoading = true
+                                coroutineScope.launch {
+                                    try {
+                                        logsPage = accounts.readLogs(profile.scope, LogsQuery())
+                                    } catch (failure: AccountFailure) {
+                                        logsError = failure.error
+                                    } finally {
+                                        logsLoading = false
+                                    }
+                                }
+                            },
+                            onOpenSharing = {
+                                showSharing = true
+                                sharingError = null
+                                sharingBusy = true
+                                coroutineScope.launch {
+                                    try {
+                                        members = accounts.listMembers(profile.scope)
+                                    } catch (failure: AccountFailure) {
+                                        sharingError = failure.error
+                                    } finally {
+                                        sharingBusy = false
+                                    }
+                                }
+                            },
                         )
                         val readyConfig = (details as? ProfileDetailsState.Ready)?.details?.configuration
                         if (showSnapshots && readyConfig != null) {
@@ -407,6 +474,119 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                                     }
                                 },
                                 onDismiss = { showPresets = false },
+                            )
+                        }
+                        if (showAnalytics) {
+                            AnalyticsDialog(
+                                loading = analyticsLoading,
+                                page = analyticsPage,
+                                error = analyticsError,
+                                onLoad = { query ->
+                                    analyticsLoading = true
+                                    analyticsError = null
+                                    coroutineScope.launch {
+                                        try {
+                                            analyticsPage = accounts.readAnalytics(profile.scope, query)
+                                        } catch (failure: AccountFailure) {
+                                            analyticsError = failure.error
+                                        } finally {
+                                            analyticsLoading = false
+                                        }
+                                    }
+                                },
+                                onDismiss = { showAnalytics = false },
+                            )
+                        }
+                        if (showLogs) {
+                            LogsDialog(
+                                canEdit = profile.role.canEditConfiguration(),
+                                loading = logsLoading,
+                                page = logsPage,
+                                error = logsError,
+                                onLoad = { query ->
+                                    logsLoading = true
+                                    logsError = null
+                                    coroutineScope.launch {
+                                        try {
+                                            logsPage = accounts.readLogs(profile.scope, query)
+                                        } catch (failure: AccountFailure) {
+                                            logsError = failure.error
+                                        } finally {
+                                            logsLoading = false
+                                        }
+                                    }
+                                },
+                                onStream = { lastEventId -> accounts.streamLogs(profile.scope, lastEventId) },
+                                onDownloadCsv = { accounts.downloadLogsCsv(profile.scope) },
+                                onClearLogs = {
+                                    logsLoading = true
+                                    logsError = null
+                                    coroutineScope.launch {
+                                        try {
+                                            accounts.clearLogs(profile.scope)
+                                            logsPage = accounts.readLogs(profile.scope, LogsQuery())
+                                        } catch (failure: AccountFailure) {
+                                            logsError = failure.error
+                                        } finally {
+                                            logsLoading = false
+                                        }
+                                    }
+                                },
+                                onDismiss = { showLogs = false },
+                            )
+                        }
+                        if (showSharing) {
+                            SharingDialog(
+                                role = profile.role,
+                                members = members,
+                                busy = sharingBusy,
+                                error = sharingError,
+                                onInvite = { email, memberRole ->
+                                    sharingBusy = true
+                                    sharingError = null
+                                    coroutineScope.launch {
+                                        try {
+                                            members =
+                                                accounts.inviteMember(
+                                                    profile.scope,
+                                                    members?.size ?: 0,
+                                                    email,
+                                                    memberRole,
+                                                )
+                                        } catch (failure: AccountFailure) {
+                                            sharingError = failure.error
+                                        } finally {
+                                            sharingBusy = false
+                                        }
+                                    }
+                                },
+                                onUpdateRole = { email, memberRole ->
+                                    sharingBusy = true
+                                    sharingError = null
+                                    coroutineScope.launch {
+                                        try {
+                                            members = accounts.updateMemberRole(profile.scope, email, memberRole)
+                                        } catch (failure: AccountFailure) {
+                                            sharingError = failure.error
+                                        } finally {
+                                            sharingBusy = false
+                                        }
+                                    }
+                                },
+                                onRevoke = { email ->
+                                    sharingBusy = true
+                                    sharingError = null
+                                    coroutineScope.launch {
+                                        try {
+                                            members = accounts.revokeMember(profile.scope, email)
+                                        } catch (failure: AccountFailure) {
+                                            sharingError = failure.error
+                                        } finally {
+                                            sharingBusy = false
+                                        }
+                                    }
+                                },
+                                onDismiss = { showSharing = false },
                             )
                         }
                     }

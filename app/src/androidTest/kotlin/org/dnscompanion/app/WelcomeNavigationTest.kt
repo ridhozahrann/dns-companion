@@ -39,6 +39,7 @@ import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.compareConfigurations
 import org.dnscompanion.app.accounts.ui.CatalogState
+import org.dnscompanion.app.accounts.ui.ClearLogsDialog
 import org.dnscompanion.app.accounts.ui.CompareProfilesDialog
 import org.dnscompanion.app.accounts.ui.LogLocationDialog
 import org.dnscompanion.app.accounts.ui.PresetsDialog
@@ -52,6 +53,7 @@ import org.dnscompanion.app.accounts.ui.RecreationScheduleDialog
 import org.dnscompanion.app.accounts.ui.RemoveAccountDialog
 import org.dnscompanion.app.accounts.ui.ReplaceDomainListDialog
 import org.dnscompanion.app.accounts.ui.RewriteDialog
+import org.dnscompanion.app.accounts.ui.SharingDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -426,5 +428,48 @@ class WelcomeNavigationTest {
         val previewLabel = compose.activity.getString(R.string.snapshots_restore_preview)
         compose.onNodeWithText(previewLabel).performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.presets_skipped_heading, 1)).assertIsDisplayed()
+    }
+
+    @Test
+    fun clearLogsDialogShowsIrreversibleWarningAndRequiresConfirmation() {
+        var cleared = 0
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    ClearLogsDialog(
+                        busy = false,
+                        onConfirm = { cleared++ },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText(compose.activity.getString(R.string.logs_clear_warning)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.logs_clear_confirm)).performClick()
+        compose.runOnIdle { assertEquals(1, cleared) }
+    }
+
+    @Test
+    fun sharingDialogShowsOwnerOnlyNoticeForNonOwners() {
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    SharingDialog(
+                        role = ProfileRole.EDITOR,
+                        members = emptyList(),
+                        busy = false,
+                        error = null,
+                        onInvite = { _, _ -> },
+                        onUpdateRole = { _, _ -> },
+                        onRevoke = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText(compose.activity.getString(R.string.sharing_owner_only)).assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.sharing_invite)).assertDoesNotExist()
     }
 }

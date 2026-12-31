@@ -40,7 +40,8 @@ internal class SnapshotsFile(
     override suspend fun listSnapshots(scope: ProfileScope): List<ProfileSnapshot> =
         withContext(io) {
             synchronized(this@SnapshotsFile) {
-                readDocument().entries
+                readDocument()
+                    .entries
                     .filter { it.accountId == scope.accountId.value && it.profileId == scope.profileId.value }
                     .sortedByDescending { Instant.parse(it.createdAt) }
                     .map { entry ->

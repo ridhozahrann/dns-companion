@@ -2,6 +2,8 @@
 
 package org.dnscompanion.app.accounts.data
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.dnscompanion.app.accounts.domain.AccountError
@@ -9,15 +11,21 @@ import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
+import org.dnscompanion.app.accounts.domain.AnalyticsPage
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.LogEntry
+import org.dnscompanion.app.accounts.domain.LogPage
+import org.dnscompanion.app.accounts.domain.LogsQuery
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileMember
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRole
@@ -27,6 +35,7 @@ import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationWindow
+import org.dnscompanion.app.accounts.domain.SharedRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -653,6 +662,59 @@ class AccountsRepositoryTest {
                 scope = scope,
                 privateDnsHostname = "${scope.profileId.value}.dns.nextdns.io",
             )
+
+        override suspend fun getAnalytics(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            query: AnalyticsQuery,
+        ): AnalyticsPage = AnalyticsPage(query.dimension, emptyList(), null)
+
+        override suspend fun getLogs(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            query: LogsQuery,
+        ): LogPage = LogPage(emptyList(), null, null)
+
+        override fun streamLogs(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            lastEventId: String?,
+        ): Flow<LogEntry> = emptyFlow()
+
+        override suspend fun downloadLogsCsv(
+            scope: ProfileScope,
+            credential: AccountCredential,
+        ): String = ""
+
+        override suspend fun clearLogs(
+            scope: ProfileScope,
+            credential: AccountCredential,
+        ) = Unit
+
+        override suspend fun listMembers(
+            scope: ProfileScope,
+            credential: AccountCredential,
+        ): List<ProfileMember> = emptyList()
+
+        override suspend fun inviteMember(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            email: String,
+            role: SharedRole,
+        ) = Unit
+
+        override suspend fun updateMemberRole(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            email: String,
+            role: SharedRole,
+        ) = Unit
+
+        override suspend fun revokeMember(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            email: String,
+        ) = Unit
 
         override suspend fun createProfile(
             credential: AccountCredential,

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
@@ -19,22 +20,32 @@ import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
+import org.dnscompanion.app.accounts.domain.AnalyticsPage
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.BackupImportResult
 import org.dnscompanion.app.accounts.domain.BulkEditCoordinator
 import org.dnscompanion.app.accounts.domain.BulkExecutionSummary
 import org.dnscompanion.app.accounts.domain.BulkTargetPreflight
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.ClearLogs
 import org.dnscompanion.app.accounts.domain.ConfigurationComparison
 import org.dnscompanion.app.accounts.domain.ConnectAccount
 import org.dnscompanion.app.accounts.domain.CuratedPresets
 import org.dnscompanion.app.accounts.domain.DomainListKind
+import org.dnscompanion.app.accounts.domain.DownloadLogsCsv
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
+import org.dnscompanion.app.accounts.domain.GetAnalytics
+import org.dnscompanion.app.accounts.domain.GetLogs
 import org.dnscompanion.app.accounts.domain.GetProfileSetup
+import org.dnscompanion.app.accounts.domain.LogEntry
+import org.dnscompanion.app.accounts.domain.LogPage
+import org.dnscompanion.app.accounts.domain.LogsQuery
 import org.dnscompanion.app.accounts.domain.ManageDnsRewrites
 import org.dnscompanion.app.accounts.domain.ManageDomainLists
 import org.dnscompanion.app.accounts.domain.ManageParentalCatalog
 import org.dnscompanion.app.accounts.domain.ManagePrivacyCatalog
 import org.dnscompanion.app.accounts.domain.ManageProfiles
+import org.dnscompanion.app.accounts.domain.ManageSharing
 import org.dnscompanion.app.accounts.domain.MutationCoordinator
 import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PresetApplier
@@ -49,6 +60,7 @@ import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileMember
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRule
@@ -58,7 +70,9 @@ import org.dnscompanion.app.accounts.domain.ProfileSnapshot
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RestorationOutcome
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
+import org.dnscompanion.app.accounts.domain.SharedRole
 import org.dnscompanion.app.accounts.domain.SnapshotRepository
+import org.dnscompanion.app.accounts.domain.StreamLogs
 import org.dnscompanion.app.accounts.domain.UpdateParentalSetting
 import org.dnscompanion.app.accounts.domain.UpdatePrivacySetting
 import org.dnscompanion.app.accounts.domain.UpdateProfileSetting
@@ -148,6 +162,12 @@ class AccountsViewModel(
     private val mutationCoordinator = MutationCoordinator(repository)
     private val presetApplier = PresetApplier(repository, snapshots)
     private val bulkCoordinator = BulkEditCoordinator(repository, snapshots)
+    private val getAnalytics = GetAnalytics(repository)
+    private val getLogs = GetLogs(repository)
+    private val streamLogsUseCase = StreamLogs(repository)
+    private val downloadLogsCsvUseCase = DownloadLogsCsv(repository)
+    private val clearLogsUseCase = ClearLogs(repository)
+    private val manageSharing = ManageSharing(repository)
     private val connectAccount = ConnectAccount(repository)
     private val getActiveProfileDetails = GetActiveProfileDetails(repository)
     private val getProfileSetup = GetProfileSetup(repository)
@@ -356,8 +376,7 @@ class AccountsViewModel(
         location: String,
     ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateProfileSetting.updateLogLocation(scope, location) }
 
-    internal suspend fun listSnapshots(scope: ProfileScope): List<ProfileSnapshot> =
-        snapshots?.listSnapshots(scope).orEmpty()
+    internal suspend fun listSnapshots(scope: ProfileScope): List<ProfileSnapshot> = snapshots?.listSnapshots(scope).orEmpty()
 
     internal suspend fun captureSnapshot(
         scope: ProfileScope,
@@ -439,6 +458,101 @@ class AccountsViewModel(
         targets: List<ProfileRef>,
         manifest: PresetManifest,
     ): BulkExecutionSummary = bulkCoordinator.execute(accountId, targets, manifest)
+
+    internal suspend fun readAnalytics(
+        scope: ProfileScope,
+        query: AnalyticsQuery,
+    ): AnalyticsPage {
+        requireSelectedProfile(scope)
+        val page = getAnalytics(scope, query)
+        requireSelectedProfile(scope)
+        return page
+    }
+
+    internal suspend fun readLogs(
+        scope: ProfileScope,
+        query: LogsQuery,
+    ): LogPage {
+        requireSelectedProfile(scope)
+        val page = getLogs(scope, query)
+        requireSelectedProfile(scope)
+        return page
+    }
+
+    internal fun streamLogs(
+        scope: ProfileScope,
+        lastEventId: String? = null,
+    ): Flow<LogEntry> = streamLogsUseCase(scope, lastEventId)
+
+    internal suspend fun downloadLogsCsv(scope: ProfileScope): String {
+        requireSelectedProfile(scope)
+        val csv = downloadLogsCsvUseCase(scope)
+        requireSelectedProfile(scope)
+        return csv
+    }
+
+    internal suspend fun clearLogs(scope: ProfileScope) {
+        requireSelectedProfile(scope)
+        val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+        try {
+            clearLogsUseCase(scope, selected.role)
+        } catch (failure: AccountFailure) {
+            if (failure.error == AccountError.FORBIDDEN) refreshProfiles()
+            throw failure
+        }
+    }
+
+    internal suspend fun listMembers(scope: ProfileScope): List<ProfileMember> {
+        requireSelectedProfile(scope)
+        val members = manageSharing.list(scope)
+        requireSelectedProfile(scope)
+        return members
+    }
+
+    internal suspend fun inviteMember(
+        scope: ProfileScope,
+        currentCount: Int,
+        email: String,
+        role: SharedRole,
+    ): List<ProfileMember> {
+        requireSelectedProfile(scope)
+        val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+        return try {
+            manageSharing.invite(scope, selected.role, currentCount, email, role)
+        } catch (failure: AccountFailure) {
+            if (failure.error == AccountError.FORBIDDEN) refreshProfiles()
+            throw failure
+        }
+    }
+
+    internal suspend fun updateMemberRole(
+        scope: ProfileScope,
+        email: String,
+        role: SharedRole,
+    ): List<ProfileMember> {
+        requireSelectedProfile(scope)
+        val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+        return try {
+            manageSharing.updateRole(scope, selected.role, email, role)
+        } catch (failure: AccountFailure) {
+            if (failure.error == AccountError.FORBIDDEN) refreshProfiles()
+            throw failure
+        }
+    }
+
+    internal suspend fun revokeMember(
+        scope: ProfileScope,
+        email: String,
+    ): List<ProfileMember> {
+        requireSelectedProfile(scope)
+        val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+        return try {
+            manageSharing.revoke(scope, selected.role, email)
+        } catch (failure: AccountFailure) {
+            if (failure.error == AccountError.FORBIDDEN) refreshProfiles()
+            throw failure
+        }
+    }
 
     private suspend fun executeSettingUpdate(
         scope: ProfileScope,
