@@ -241,9 +241,9 @@ internal fun HomePage(
                                 readTopReasons = readTopReasons,
                                 onViewAnalytics = onAnalytics,
                                 cachedEntries = if (useCached) cachedTopReasons else null,
-                            onLoaded = onTopReasonsLoaded,
-                        )
-                    }
+                                onLoaded = onTopReasonsLoaded,
+                            )
+                        }
                     }
                     GroupLabel(R.string.home_quick_actions)
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
