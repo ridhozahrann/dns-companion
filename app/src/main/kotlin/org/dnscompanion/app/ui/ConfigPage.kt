@@ -11,7 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
@@ -38,7 +38,7 @@ internal fun ConfigPage(
     onShowUndo: ((String, () -> Unit) -> Unit)? = null,
     onWriteInProgress: (Boolean) -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var refresh by remember(profile.scope) { mutableIntStateOf(0) }
     var details by remember(profile.scope, refresh) {
         mutableStateOf<ProfileDetailsState>(ProfileDetailsState.Loading)
@@ -178,7 +178,7 @@ internal fun ConfigPage(
                     if (!active && onShowUndo != null) {
                         {
                             onShowUndo(
-                                context.getString(R.string.config_domain_disabled_undo, domain),
+                                resources.getString(R.string.config_domain_disabled_undo, domain),
                             ) {
                                 runMutation(null, {}) {
                                     accounts.setDomainRuleActive(profile.scope, kind, domain, true)
@@ -206,7 +206,7 @@ internal fun ConfigPage(
                     if (onShowUndo != null) {
                         {
                             onShowUndo(
-                                context.getString(R.string.config_domain_removed_undo, domain),
+                                resources.getString(R.string.config_domain_removed_undo, domain),
                             ) {
                                 runMutation(null, {}) {
                                     accounts.addDomainRule(profile.scope, kind, domain, active = wasActive)
