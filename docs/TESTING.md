@@ -130,6 +130,8 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 
 Compose tests exercise the five tabs, the empty profile states, Back from a primary tab, About under More, and cancellation of a synthetic live log stream when the Logs page leaves composition.
 
+- `DashboardRegressionTest` rotates the emulator to landscape, sets the Compose font scale to 200% in dark mode, and checks that all five tabs and About are reachable.
+- A separate dashboard test switches between two synthetic accounts that share a profile ID, changes the active profile within one account, and switches back. It checks that Config, Analytics, and Logs render the matching response after every switch. A local OkHttp interceptor returns fixture responses keyed by the synthetic credential and profile URL without using the network.
 - Added `darkThemeWithLargeFontRendersProfileDetailsAndSetup` instrumentation test exercising dark mode and `fontScale = 2.0f` on `ProfileDetailsScreen`.
 - Converted `config_seconds` to `<plurals>` to resolve the pre-existing `PluralsCandidate` lint warning.
 - Added adaptive + monochrome launcher icons, `locales_config.xml`, and `fastlane/metadata/android/en-US` metadata for F-Droid readiness.

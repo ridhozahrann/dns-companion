@@ -69,15 +69,15 @@ internal val apiJson = Json { ignoreUnknownKeys = true }
 internal class NextDnsProfilesClient(
     private val url: HttpUrl = "https://api.nextdns.io/profiles".toHttpUrl(),
     private val clock: Clock = Clock.systemUTC(),
-) : ProfilesApi {
-    private val http =
+    private val http: OkHttpClient =
         OkHttpClient
             .Builder()
             .followRedirects(false)
             .followSslRedirects(false)
             .retryOnConnectionFailure(false)
             .callTimeout(20, TimeUnit.SECONDS)
-            .build()
+            .build(),
+) : ProfilesApi {
     private val downloadHttp =
         OkHttpClient
             .Builder()
