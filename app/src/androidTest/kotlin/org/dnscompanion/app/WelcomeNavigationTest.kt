@@ -12,6 +12,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -429,8 +430,11 @@ class WelcomeNavigationTest {
 
         compose.onNodeWithText(presets.first().title).assertIsDisplayed()
         val previewLabel = compose.activity.getString(R.string.snapshots_restore_preview)
-        compose.onNodeWithText(previewLabel).performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.presets_skipped_heading, 1)).assertIsDisplayed()
+        compose.onAllNodesWithText(previewLabel)[0].performClick()
+        compose
+            .onNodeWithText(compose.activity.getString(R.string.presets_skipped_heading, 1))
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
