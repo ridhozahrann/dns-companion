@@ -37,6 +37,51 @@ class NextDnsProfilesClientTest {
     }
 
     @Test
+    fun writesOnlyDocumentedNameAndScopedPathsAndHandlesHttp200Errors() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("office/a"))
+            enqueue("""{"data":{"id":"new-profile","name":"New","role":"owner"}}""")
+            enqueue("", 204)
+            enqueue("", 204)
+            enqueue("""{"errors":[{"code":"duplicate"}]}""")
+            assertEquals(ProfileId("new-profile"), client.createProfile(second, "New"))
+            client.renameProfile(scope, second, null)
+            client.removeProfile(scope, second)
+            val error =
+                try {
+                    client.createProfile(second, "New")
+                    throw AssertionError("Expected duplicate name to be rejected")
+                } catch (failure: AccountFailure) {
+                    failure.error
+                }
+            assertEquals(AccountError.DUPLICATE_PROFILE_NAME, error)
+            val requests = List(4) { server.takeRequest() }
+            assertEquals(listOf("POST", "PATCH", "DELETE", "POST"), requests.map { it.method })
+            assertEquals(listOf("/profiles", "/profiles/office%2Fa", "/profiles/office%2Fa", "/profiles"), requests.map { it.path })
+            assertEquals(List(4) { second.key.value }, requests.map { it.getHeader("X-Api-Key") })
+            assertEquals("""{"name":"New"}""", requests[0].body.readUtf8())
+            assertEquals("""{"name":null}""", requests[1].body.readUtf8())
+            assertEquals(0L, requests[2].bodySize)
+        }
+
+    @Test
+    fun retryAfterZeroCannotReplayADestructiveRequest() =
+        runTest {
+            val scope = ProfileScope(first.accountId, ProfileId("safe-fixture"))
+            server.enqueue(MockResponse().setResponseCode(503).setHeader("Retry-After", "0"))
+            enqueue("", 204)
+            val error =
+                try {
+                    client.removeProfile(scope, first)
+                    throw AssertionError("Expected the first response only")
+                } catch (failure: AccountFailure) {
+                    failure.error
+                }
+            assertEquals(AccountError.SERVICE_UNAVAILABLE, error)
+            assertEquals(1, server.requestCount)
+        }
+
+    @Test
     fun readsEncodedProfileWithTheMatchingKeyAndOnlyMapsSupportedData() =
         runTest {
             val scope = ProfileScope(second.accountId, ProfileId("office/a?b"))

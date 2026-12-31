@@ -3,6 +3,7 @@
 package org.dnscompanion.app
 
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -15,17 +16,23 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.dnscompanion.app.accounts.domain.AccountId
+import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
+import org.dnscompanion.app.accounts.domain.ProfileEdit
+import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.ui.ProfileActionDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
+import org.dnscompanion.app.accounts.ui.ProfileDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +42,44 @@ import java.time.Instant
 class WelcomeNavigationTest {
     @get:Rule
     val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun leavingRequiresACompletedReviewAndAnExplicitConfirmation() {
+        val accountId = AccountId("synthetic-review-account")
+        val scope = ProfileScope(accountId, ProfileId("synthetic-shared-profile"))
+        val profile = ProfileRef(scope, "Shared fixture", ProfileRole.VIEWER)
+        val initial = ProfileDialog(ProfileAction.LEAVE, accountId, "Local fixture", profile)
+        val dialog = mutableStateOf(initial)
+        var confirmations = 0
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    ProfileActionDialog(
+                        dialog = dialog.value,
+                        busy = false,
+                        onSaveName = {},
+                        onConfirmRemoval = { confirmations++ },
+                        onClose = {},
+                    )
+                }
+            }
+        }
+        val confirm = compose.activity.getString(R.string.confirm_leave_profile)
+        compose.onNodeWithText(confirm).assertDoesNotExist()
+        compose.runOnIdle {
+            val review =
+                ProfileEditReview(
+                    ProfileEdit.Remove(scope, leave = true),
+                    "Local fixture",
+                    profile,
+                    ProfileConfiguration(scope, "Shared fixture"),
+                )
+            dialog.value = initial.copy(review = review)
+        }
+        compose.onNodeWithText(compose.activity.getString(R.string.leave_profile_consequence)).assertIsDisplayed()
+        compose.onNodeWithText(confirm).performClick()
+        compose.runOnIdle { assertEquals(1, confirmations) }
+    }
 
     @Test
     fun opensAboutAndReturnsToWelcome() {

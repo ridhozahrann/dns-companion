@@ -7,6 +7,8 @@ In the first account increment, the Accounts screen shows saved labels and the a
 
 From the active selection, **Profile details** opens a read-only screen with account, role, and fetch time. Expand configuration sections to inspect their details. An omitted value displays as “Not provided,” while an empty collection displays “No entries.” Refresh obtains a new server response.
 
+**Create profile** applies to the selected account. Select a profile to see the actions permitted by its role. Delete and leave use distinct confirmation copy with the account, profile, and consequence. The destructive confirmation becomes available only after the snapshot is fetched. A result that cannot be verified asks the user to refresh and review the current list.
+
 | Bottom tab | Main content | Secondary routes |
 |---|---|---|
 | Home | Selected profile, role, refresh timestamp, query overview if available, setup and configuration shortcuts | profile switch/account management, details |

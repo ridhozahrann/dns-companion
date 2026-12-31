@@ -26,6 +26,8 @@ Application-scoped constructor injection supplies the OkHttp adapter for the doc
 
 The detail repository checks the active account and selection before opening the key and again after receiving the response. The route collects one scoped read while visible and starts fresh on open or refresh. Results are held in memory. This increment adds no local schema or migration.
 
+Profile management serializes writes through the application-scoped repository. For delete or leave, the review holds a sanitized configuration snapshot in memory. A fresh configuration and profile list are checked at confirmation. Changed data or roles require a fresh review. The server cannot make the role check and DELETE atomic. A follow-up account list verifies the observed state; selection cleanup is conditional on the same account and profile. This adds no schema migration or general-purpose snapshot storage.
+
 ## Mutation
 1. Resolve identity, role, supported fields and latest snapshot.
 2. Validate and generate semantic diff; capture sanitized pre-change snapshot for risky operations.

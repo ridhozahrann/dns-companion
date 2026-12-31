@@ -12,9 +12,13 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
@@ -53,25 +57,75 @@ internal class NextDnsProfilesClient(
     private val retryAt = AtomicReference(Instant.EPOCH)
 
     override suspend fun listProfiles(credential: AccountCredential): ProfileList =
-        get(url, credential) { data -> readProfiles(data, credential.accountId) }
+        exchange(url, credential) { data -> readProfiles(requireData(data), credential.accountId) }
 
     override suspend fun getProfile(
         scope: ProfileScope,
         credential: AccountCredential,
-    ): ProfileConfiguration {
+    ): ProfileConfiguration =
+        exchange(profileUrl(scope, credential), credential, scope) { data ->
+            readConfiguration(requireData(data), scope)
+        }
+
+    override suspend fun createProfile(
+        credential: AccountCredential,
+        name: String?,
+    ): ProfileId =
+        exchange(
+            url,
+            credential,
+            method = "POST",
+            body = nameBody(name),
+        ) { data ->
+            val id = apiJson.decodeFromJsonElement<ProfileDto>(requireData(data)).id
+            if (id.isBlank()) throw AccountFailure(AccountError.API_RESPONSE)
+            ProfileId(id)
+        }
+
+    override suspend fun renameProfile(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        name: String?,
+    ) = exchange(profileUrl(scope, credential), credential, scope, "PATCH", nameBody(name), acceptNoContent = true) { Unit }
+
+    override suspend fun removeProfile(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ) = exchange(
+        profileUrl(scope, credential),
+        credential,
+        scope,
+        "DELETE",
+        SingleAttemptBody(ByteArray(0).toRequestBody()),
+        acceptNoContent = true,
+    ) { Unit }
+
+    private fun profileUrl(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): HttpUrl {
         val id = scope.profileId.value
         if (scope.accountId != credential.accountId || id.isBlank() || id == "." || id == "..") {
             throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
         }
-        val profileUrl = url.newBuilder().addPathSegment(id).build()
-        return get(profileUrl, credential, scope) { data -> readConfiguration(data, scope) }
+        return url.newBuilder().addPathSegment(id).build()
     }
 
-    private suspend fun <T> get(
+    private fun nameBody(name: String?): RequestBody =
+        SingleAttemptBody(
+            apiJson.encodeToString(ProfileNameDto(name)).toRequestBody("application/json".toMediaType()),
+        )
+
+    private fun requireData(data: JsonElement?): JsonElement = data ?: throw AccountFailure(AccountError.API_RESPONSE)
+
+    private suspend fun <T> exchange(
         endpoint: HttpUrl,
         credential: AccountCredential,
         scope: ProfileScope? = null,
-        decode: (JsonElement) -> T,
+        method: String = "GET",
+        body: RequestBody? = null,
+        acceptNoContent: Boolean = false,
+        decode: (JsonElement?) -> T,
     ): T =
         suspendCancellableCoroutine { continuation ->
             if (clock.instant().isBefore(retryAt.get())) {
@@ -85,7 +139,7 @@ internal class NextDnsProfilesClient(
                     .header("X-Api-Key", credential.key.value)
                     .tag(AccountId::class.java, credential.accountId)
                     .tag(ProfileScope::class.java, scope)
-                    .get()
+                    .method(method, body)
                     .build()
             val call = http.newCall(request)
             continuation.invokeOnCancellation { call.cancel() }
@@ -105,7 +159,13 @@ internal class NextDnsProfilesClient(
                         response.use {
                             if (!continuation.isActive) return
                             try {
-                                val data = readResponse(response, profileRequest = scope != null)
+                                val data =
+                                    readResponse(
+                                        response,
+                                        profileRequest = scope != null,
+                                        acceptNoContent,
+                                        writeRequest = method != "GET",
+                                    )
                                 continuation.resume(decode(data))
                             } catch (_: SerializationException) {
                                 continuation.resumeWithException(AccountFailure(AccountError.API_RESPONSE))
@@ -123,7 +183,9 @@ internal class NextDnsProfilesClient(
     private fun readResponse(
         response: Response,
         profileRequest: Boolean,
-    ): JsonElement {
+        acceptNoContent: Boolean,
+        writeRequest: Boolean,
+    ): JsonElement? {
         if (response.code == 429) limitRequests(response.header("Retry-After"))
         val body = response.peekBody(MAX_RESPONSE_BYTES + 1)
         val envelope =
@@ -146,9 +208,15 @@ internal class NextDnsProfilesClient(
             response.code == 403 || "insufficientRole" in codes -> throw AccountFailure(AccountError.FORBIDDEN)
             profileRequest && response.code == 404 -> throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
             response.code >= 500 || "timeout" in codes -> throw AccountFailure(AccountError.SERVICE_UNAVAILABLE)
+            "duplicate" in codes -> throw AccountFailure(AccountError.DUPLICATE_PROFILE_NAME)
+            writeRequest && (response.code == 400 || response.code == 413) ->
+                throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+            acceptNoContent && response.code == 204 && codes.isEmpty() -> return null
             !response.isSuccessful || codes.isNotEmpty() -> throw AccountFailure(AccountError.API_RESPONSE)
         }
-        return envelope?.data ?: throw AccountFailure(AccountError.API_RESPONSE)
+        // PATCH and DELETE are documented to return 204. Any other success needs reconciliation.
+        if (acceptNoContent) throw AccountFailure(AccountError.API_RESPONSE)
+        return requireData(envelope?.data)
     }
 
     private fun readProfiles(
@@ -206,3 +274,21 @@ private data class ProfileDto(
 private data class ApiErrorDto(
     val code: String,
 )
+
+@Serializable
+private data class ProfileNameDto(
+    val name: String?,
+)
+
+// Also forbids HTTP follow-ups such as Retry-After: 0 on a 503 response.
+private class SingleAttemptBody(
+    private val delegate: RequestBody,
+) : RequestBody() {
+    override fun contentType() = delegate.contentType()
+
+    override fun contentLength() = delegate.contentLength()
+
+    override fun writeTo(sink: BufferedSink) = delegate.writeTo(sink)
+
+    override fun isOneShot() = true
+}

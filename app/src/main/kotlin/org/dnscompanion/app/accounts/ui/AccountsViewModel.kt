@@ -18,8 +18,13 @@ import org.dnscompanion.app.accounts.domain.AccountRepository
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ConnectAccount
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
+import org.dnscompanion.app.accounts.domain.ManageProfiles
+import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileDetails
+import org.dnscompanion.app.accounts.domain.ProfileEdit
+import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileScope
 
 data class AccountsUiState(
@@ -30,12 +35,29 @@ data class AccountsUiState(
     val adding: Boolean = false,
     val error: AccountError? = null,
     val formError: AccountError? = null,
+    val profileDialog: ProfileDialog? = null,
+    val profileNotice: ProfileNotice? = null,
 ) {
     val activeProfiles get() = profiles?.takeIf { it.accountId == workspace?.activeAccountId }
     val selectedProfile
         get() = activeProfiles?.profiles?.firstOrNull { it.scope.profileId == workspace?.activeAccount?.selectedProfileId }
     val selectedScope get() = selectedProfile?.scope
 }
+
+data class ProfileDialog(
+    val action: ProfileAction,
+    val accountId: AccountId,
+    val accountLabel: String,
+    val target: ProfileRef?,
+    val review: ProfileEditReview? = null,
+    val error: AccountError? = null,
+)
+
+data class ProfileNotice(
+    val action: ProfileAction,
+    val verified: Boolean,
+    val localSelectionError: Boolean,
+)
 
 internal sealed interface ProfileDetailsState {
     data object Loading : ProfileDetailsState
@@ -54,6 +76,7 @@ class AccountsViewModel(
 ) : ViewModel() {
     private val connectAccount = ConnectAccount(repository)
     private val getActiveProfileDetails = GetActiveProfileDetails(repository)
+    private val manageProfiles = ManageProfiles(repository)
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
     private var profileJob: Job? = null
@@ -112,6 +135,7 @@ class AccountsViewModel(
                         loadingProfiles = false,
                         adding = false,
                         error = null,
+                        profileNotice = null,
                     )
                 }
             } catch (failure: AccountFailure) {
@@ -126,7 +150,7 @@ class AccountsViewModel(
         val current = state.value
         if (current.busy || current.workspace?.activeAccountId == accountId) return
         profileJob?.cancel()
-        mutableState.update { it.copy(profiles = null, loadingProfiles = false) }
+        mutableState.update { it.copy(profiles = null, loadingProfiles = false, profileNotice = null) }
         runLocal {
             val workspace = repository.switchAccount(accountId)
             mutableState.update { it.copy(workspace = workspace) }
@@ -137,6 +161,7 @@ class AccountsViewModel(
     fun refreshProfiles() {
         val current = state.value
         if (current.busy || current.loadingProfiles) return
+        mutableState.update { it.copy(profileNotice = null) }
         current.workspace?.activeAccountId?.let(::loadProfiles)
     }
 
@@ -149,7 +174,95 @@ class AccountsViewModel(
         }
         runLocal {
             val workspace = repository.selectProfile(scope)
-            mutableState.update { it.copy(workspace = workspace) }
+            mutableState.update { it.copy(workspace = workspace, profileNotice = null) }
+        }
+    }
+
+    fun openProfileAction(action: ProfileAction) {
+        val current = state.value
+        if (current.busy || current.loadingProfiles || current.profileDialog != null) return
+        val account = current.workspace?.activeAccount ?: return
+        val profile = current.selectedProfile
+        if (action != ProfileAction.CREATE && (profile == null || !action.permits(profile.role))) return
+        val dialog = ProfileDialog(action, account.id, account.label, profile.takeUnless { action == ProfileAction.CREATE })
+        mutableState.update { it.copy(profileDialog = dialog, profileNotice = null) }
+        if (action == ProfileAction.DELETE || action == ProfileAction.LEAVE) {
+            val scope = dialog.target?.scope ?: return
+            runProfileEdit(dialog) {
+                val review = manageProfiles.prepare(ProfileEdit.Remove(scope, leave = action == ProfileAction.LEAVE))
+                mutableState.update { it.copy(profileDialog = dialog.copy(review = review)) }
+            }
+        }
+    }
+
+    fun saveProfileName(input: String) {
+        val dialog = state.value.profileDialog ?: return
+        if (dialog.action != ProfileAction.CREATE && dialog.action != ProfileAction.RENAME) return
+        runProfileEdit(dialog) {
+            val name = manageProfiles.name(input)
+            val edit =
+                when (dialog.action) {
+                    ProfileAction.CREATE -> ProfileEdit.Create(dialog.accountId, name)
+                    ProfileAction.RENAME -> ProfileEdit.Rename(requireNotNull(dialog.target).scope, name)
+                    ProfileAction.DELETE, ProfileAction.LEAVE -> return@runProfileEdit
+                }
+            applyProfileEdit(manageProfiles.prepare(edit))
+        }
+    }
+
+    fun confirmProfileRemoval() {
+        val dialog = state.value.profileDialog ?: return
+        val review = dialog.review ?: return
+        if (review.edit !is ProfileEdit.Remove) return
+        runProfileEdit(dialog) { applyProfileEdit(review) }
+    }
+
+    fun closeProfileAction() {
+        val current = state.value
+        if (current.busy) return
+        val error = current.profileDialog?.error
+        mutableState.update { it.copy(profileDialog = null) }
+        if (error == AccountError.PROFILE_CHANGED || error == AccountError.FORBIDDEN || error == AccountError.PROFILE_UNAVAILABLE) {
+            refreshProfiles()
+        }
+    }
+
+    private fun runProfileEdit(
+        dialog: ProfileDialog,
+        action: suspend () -> Unit,
+    ) {
+        if (state.value.busy || state.value.profileDialog != dialog) return
+        runLocal(onFailure = { error ->
+            mutableState.update { it.copy(profileDialog = dialog.copy(review = null, error = error)) }
+        }, action = action)
+    }
+
+    private suspend fun applyProfileEdit(review: ProfileEditReview) {
+        val result = manageProfiles.apply(review)
+        updateAccount(review.edit.accountId) { current ->
+            val workspace = current.workspace
+            val updatedWorkspace =
+                if (result.selectionCleared && workspace != null) {
+                    workspace.copy(
+                        accounts =
+                            workspace.accounts.map { account ->
+                                val scope = review.edit.scope
+                                if (account.id == scope?.accountId && account.selectedProfileId == scope.profileId) {
+                                    account.copy(selectedProfileId = null)
+                                } else {
+                                    account
+                                }
+                            },
+                    )
+                } else {
+                    workspace
+                }
+            current.copy(
+                workspace = updatedWorkspace,
+                profileDialog = null,
+                profiles = result.profiles,
+                profileNotice = ProfileNotice(review.edit.action, result.verified, result.localSelectionError),
+            )
         }
     }
 
@@ -160,8 +273,15 @@ class AccountsViewModel(
             viewModelScope.launch {
                 try {
                     val profiles = repository.refresh(accountId)
+                    val workspace = repository.workspace()
                     ensureActive()
-                    updateAccount(accountId) { it.copy(profiles = profiles, loadingProfiles = false) }
+                    updateAccount(accountId) { current ->
+                        current.copy(
+                            workspace = workspace.takeIf { it.activeAccountId == accountId } ?: current.workspace,
+                            profiles = profiles,
+                            loadingProfiles = false,
+                        )
+                    }
                 } catch (failure: AccountFailure) {
                     ensureActive()
                     updateAccount(accountId) { it.copy(error = failure.error, loadingProfiles = false) }
@@ -176,14 +296,17 @@ class AccountsViewModel(
         mutableState.update { if (it.workspace?.activeAccountId == accountId) update(it) else it }
     }
 
-    private fun runLocal(action: suspend () -> Unit) {
+    private fun runLocal(
+        onFailure: (AccountError) -> Unit = { error -> mutableState.update { it.copy(error = error) } },
+        action: suspend () -> Unit,
+    ) {
         if (state.value.busy) return
         mutableState.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
                 action()
             } catch (failure: AccountFailure) {
-                mutableState.update { it.copy(error = failure.error) }
+                onFailure(failure.error)
             } finally {
                 mutableState.update { it.copy(busy = false) }
             }

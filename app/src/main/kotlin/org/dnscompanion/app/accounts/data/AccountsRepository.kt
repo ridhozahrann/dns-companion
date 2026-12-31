@@ -5,6 +5,8 @@ package org.dnscompanion.app.accounts.data
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
@@ -16,7 +18,13 @@ import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
+import org.dnscompanion.app.accounts.domain.ProfileEdit
+import org.dnscompanion.app.accounts.domain.ProfileEditResult
+import org.dnscompanion.app.accounts.domain.ProfileEditReview
+import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import java.time.Clock
 import java.util.UUID
@@ -33,6 +41,22 @@ internal interface ProfilesApi {
         scope: ProfileScope,
         credential: AccountCredential,
     ): ProfileConfiguration
+
+    suspend fun createProfile(
+        credential: AccountCredential,
+        name: String?,
+    ): ProfileId
+
+    suspend fun renameProfile(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        name: String?,
+    )
+
+    suspend fun removeProfile(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    )
 }
 
 internal interface AccountsStore {
@@ -49,9 +73,12 @@ internal interface AccountsStore {
 
     fun select(scope: ProfileScope): AccountWorkspace
 
+    fun clearSelection(scope: ProfileScope): Boolean
+
     fun recordValidation(
         accountId: AccountId,
         clock: Clock,
+        accessibleProfiles: Set<ProfileId>,
     )
 }
 
@@ -62,6 +89,8 @@ internal class AccountsRepository(
     private val clock: Clock = Clock.systemUTC(),
     private val newId: () -> AccountId = { AccountId(UUID.randomUUID().toString()) },
 ) : AccountRepository {
+    private val edits = Mutex()
+
     override suspend fun workspace(): AccountWorkspace = withContext(io) { store.workspace() }
 
     override suspend fun connect(
@@ -87,10 +116,10 @@ internal class AccountsRepository(
 
     override suspend fun refresh(accountId: AccountId): ProfileList {
         val credential = withContext(io) { AccountCredential(accountId, store.key(accountId)) }
-        return api.listProfiles(credential).also {
+        return api.listProfiles(credential).also { profiles ->
             withContext(io) {
                 currentCoroutineContext().ensureActive()
-                store.recordValidation(accountId, clock)
+                store.recordValidation(accountId, clock, profiles.profiles.map { it.scope.profileId }.toSet())
             }
         }
     }
@@ -115,5 +144,123 @@ internal class AccountsRepository(
         if (active?.id != scope.accountId || active.selectedProfileId != scope.profileId) {
             throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
         }
+    }
+
+    override suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview {
+        val (account, credential) =
+            withContext(io) {
+                val account = checkEditScope(edit)
+                account to AccountCredential(account.id, store.key(account.id))
+            }
+        val target = checkEditAgainstList(edit, api.listProfiles(credential))
+        val snapshot = if (edit is ProfileEdit.Remove) api.getProfile(edit.scope, credential) else null
+        return ProfileEditReview(edit, account.label, target, snapshot)
+    }
+
+    override suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult =
+        edits.withLock {
+            val edit = review.edit
+            val credential =
+                withContext(io) {
+                    checkEditScope(edit)
+                    AccountCredential(edit.accountId, store.key(edit.accountId))
+                }
+            if (edit is ProfileEdit.Remove) {
+                val snapshot = review.snapshot ?: throw AccountFailure(AccountError.PROFILE_CHANGED)
+                if (api.getProfile(edit.scope, credential) != snapshot) throw AccountFailure(AccountError.PROFILE_CHANGED)
+            }
+            // NextDNS chooses delete versus leave from the role at request time.
+            // Fetch the role after the snapshot check, as close to the write as possible.
+            val before = api.listProfiles(credential)
+            val target = checkEditAgainstList(edit, before)
+            if (target != review.target) throw AccountFailure(AccountError.PROFILE_CHANGED)
+            if (edit is ProfileEdit.Rename && target?.name == edit.name) {
+                return@withLock ProfileEditResult(verified = true, profiles = before)
+            }
+            withContext(io) { checkEditScope(edit) }
+
+            val createdId =
+                try {
+                    when (edit) {
+                        is ProfileEdit.Create -> api.createProfile(credential, edit.name)
+                        is ProfileEdit.Rename -> {
+                            api.renameProfile(edit.scope, credential, edit.name)
+                            null
+                        }
+                        is ProfileEdit.Remove -> {
+                            api.removeProfile(edit.scope, credential)
+                            null
+                        }
+                    }
+                } catch (failure: AccountFailure) {
+                    when (failure.error) {
+                        AccountError.AUTHENTICATION, AccountError.FORBIDDEN, AccountError.DUPLICATE_PROFILE_NAME,
+                        AccountError.RATE_LIMITED, AccountError.PROFILE_WRITE_REJECTED,
+                        -> throw failure
+                        else -> null // The request may have reached NextDNS. Read back once and never replay it.
+                    }
+                }
+            val after =
+                try {
+                    api.listProfiles(credential)
+                } catch (_: AccountFailure) {
+                    return@withLock ProfileEditResult(verified = false, profiles = null)
+                }
+            if (after.accountId != edit.accountId) throw AccountFailure(AccountError.API_RESPONSE)
+            val observed = after.profiles.firstOrNull { it.scope == edit.scope }
+            val verified =
+                when (edit) {
+                    is ProfileEdit.Create ->
+                        createdId != null &&
+                            after.profiles.any {
+                                it.scope == ProfileScope(edit.accountId, createdId) && it.role == ProfileRole.OWNER && it.name == edit.name
+                            }
+                    is ProfileEdit.Rename -> observed != null && observed.name == edit.name
+                    is ProfileEdit.Remove -> observed == null
+                }
+            if (edit is ProfileEdit.Remove && verified) {
+                try {
+                    val cleared = withContext(io) { store.clearSelection(edit.scope) }
+                    return@withLock ProfileEditResult(verified = true, profiles = after, selectionCleared = cleared)
+                } catch (_: AccountFailure) {
+                    return@withLock ProfileEditResult(verified = true, profiles = after, localSelectionError = true)
+                }
+            }
+            ProfileEditResult(verified, after)
+        }
+
+    private fun checkEditScope(edit: ProfileEdit): AccountRef {
+        val active = store.workspace().activeAccount
+        if (active?.id != edit.accountId || (edit.scope != null && active.selectedProfileId != edit.scope?.profileId)) {
+            throw AccountFailure(AccountError.PROFILE_CHANGED)
+        }
+        return active
+    }
+
+    private fun checkEditAgainstList(
+        edit: ProfileEdit,
+        profiles: ProfileList,
+    ): ProfileRef? {
+        if (profiles.accountId != edit.accountId) throw AccountFailure(AccountError.API_RESPONSE)
+        val target =
+            edit.scope?.let { scope ->
+                profiles.profiles.firstOrNull { it.scope == scope } ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+            }
+        if (target != null && !edit.action.permits(target.role)) throw AccountFailure(AccountError.FORBIDDEN)
+        val requestedName =
+            when (edit) {
+                is ProfileEdit.Create -> edit.name
+                is ProfileEdit.Rename -> edit.name
+                is ProfileEdit.Remove -> null
+            }
+        if (requestedName != null &&
+            profiles.profiles.any {
+                it.scope.accountId == edit.accountId && it.scope != edit.scope &&
+                    it.role == ProfileRole.OWNER && it.name == requestedName
+            }
+        ) {
+            throw AccountFailure(AccountError.DUPLICATE_PROFILE_NAME)
+        }
+        return target
     }
 }

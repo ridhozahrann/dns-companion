@@ -55,3 +55,9 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - MockWebServer verifies the documented GET path, encoded profile IDs, account key isolation, the returned profile identity, HTTP and envelope errors, and the mapping of omitted, false, and empty values. The synthetic setup token is excluded from the mapped configuration.
 - Repository and ViewModel tests cover selection enforcement and a late detail response after switching between accounts with the same profile ID. The emulator suite exercises the read-only settings presentation for a viewer.
 - Real-account smoke testing and manual accessibility review remain open.
+
+## Phase 1 profile management checks
+
+- Host tests exercise the documented POST, PATCH, and DELETE wire contracts, name-only payloads, duplicate errors in HTTP 200, and suppression of a transport replay requested by HTTP 503.
+- Repository tests verify create and rename, gate delete versus leave according to fresh roles, refuse a changed snapshot, reconcile a disconnected delete or leave through a read, and clear the matching active selection only after verification. An ambiguous create without a returned ID remains unverified.
+- An emulator test checks that leaving requires a completed review and an explicit confirmation. CI uses synthetic data. Live mutations on NextDNS remain subject to the disposable-profile approval gate.

@@ -26,6 +26,9 @@ import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
+import org.dnscompanion.app.accounts.domain.ProfileEdit
+import org.dnscompanion.app.accounts.domain.ProfileEditResult
+import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
@@ -207,6 +210,10 @@ class AccountsViewModelTest {
         override suspend fun refresh(accountId: AccountId): ProfileList = readProfiles(accountId)
 
         override suspend fun readConfiguration(scope: ProfileScope): ProfileDetails = readDetails(scope)
+
+        override suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview = error("Not exercised")
+
+        override suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult = error("Not exercised")
 
         override suspend fun selectProfile(scope: ProfileScope): AccountWorkspace {
             selections += scope

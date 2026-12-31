@@ -11,10 +11,15 @@ import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
+import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
+import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -23,6 +28,99 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 class AccountsRepositoryTest {
+    @Test
+    fun ownerCanCreateAndRenameButDuplicateAndSharedRenameNeverWrite() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val create = ProfileEdit.Create(id, "New profile")
+            assertTrue(repository.applyProfileEdit(repository.prepareProfileEdit(create)).verified)
+            val created = api.profiles.single()
+            assertEquals(listOf("create"), api.writes)
+            val duplicate = rejected { repository.prepareProfileEdit(create) }
+            assertEquals(AccountError.DUPLICATE_PROFILE_NAME, duplicate)
+            repository.selectProfile(created.scope)
+            val rename = ProfileEdit.Rename(created.scope, "Renamed")
+            assertTrue(repository.applyProfileEdit(repository.prepareProfileEdit(rename)).verified)
+            assertEquals("Renamed", api.profiles.single().name)
+            val renamed = api.profiles.single()
+            api.profiles = listOf(renamed.copy(role = ProfileRole.EDITOR))
+            assertEquals(AccountError.FORBIDDEN, rejected { repository.prepareProfileEdit(rename) })
+            api.profiles = listOf(renamed)
+            val delete = ProfileEdit.Remove(created.scope, leave = false)
+            assertTrue(repository.applyProfileEdit(repository.prepareProfileEdit(delete)).verified)
+            assertEquals(listOf("create", "rename", "remove"), api.writes)
+            assertNull(repository.workspace().activeAccount?.selectedProfileId)
+        }
+
+    @Test
+    fun destructiveWriteRequiresStableSnapshotAndRoleThenVerifiesWithoutReplaying() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val scope = ProfileScope(id, ProfileId("shared-fixture"))
+            val profile = ProfileRef(scope, "Shared", ProfileRole.OWNER)
+            api.profiles = listOf(profile)
+            repository.selectProfile(scope)
+            val delete = ProfileEdit.Remove(scope, leave = false)
+            val review = repository.prepareProfileEdit(delete)
+            assertEquals(scope, review.snapshot?.scope)
+            assertTrue(api.writes.isEmpty())
+            assertEquals(AccountError.FORBIDDEN, rejected { repository.prepareProfileEdit(ProfileEdit.Remove(scope, leave = true)) })
+
+            api.configurationName = "Changed after review"
+            assertEquals(AccountError.PROFILE_CHANGED, rejected { repository.applyProfileEdit(review) })
+            api.configurationName = null
+            api.profiles = listOf(profile.copy(role = ProfileRole.EDITOR))
+            assertEquals(AccountError.FORBIDDEN, rejected { repository.applyProfileEdit(review) })
+            assertTrue(api.writes.isEmpty())
+
+            val leaveReview = repository.prepareProfileEdit(ProfileEdit.Remove(scope, leave = true))
+            api.profiles = listOf(profile)
+            assertEquals(AccountError.FORBIDDEN, rejected { repository.applyProfileEdit(leaveReview) })
+            api.profiles = listOf(profile.copy(role = ProfileRole.EDITOR))
+            api.disconnectAfterWrite = true
+            val result = repository.applyProfileEdit(leaveReview)
+            assertTrue(result.verified)
+            assertEquals(listOf("remove"), api.writes)
+            assertEquals(emptyList<ProfileRef>(), result.profiles?.profiles)
+            assertNull(repository.workspace().activeAccount?.selectedProfileId)
+        }
+
+    @Test
+    fun unknownCreateRequiresReturnedIdentityAndNeverReplays() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val create = ProfileEdit.Create(id, "Candidate")
+            api.disconnectAfterWrite = true
+            val result = repository.applyProfileEdit(repository.prepareProfileEdit(create))
+            assertFalse(result.verified)
+            assertEquals(
+                "Candidate",
+                result.profiles
+                    ?.profiles
+                    ?.single()
+                    ?.name,
+            )
+            assertEquals(listOf("create"), api.writes)
+            assertEquals(AccountError.DUPLICATE_PROFILE_NAME, rejected { repository.prepareProfileEdit(create) })
+        }
+
+    private suspend fun rejected(action: suspend () -> Unit): AccountError =
+        try {
+            action()
+            throw AssertionError("Expected a rejected profile action")
+        } catch (failure: AccountFailure) {
+            failure.error
+        }
+
     @Test
     fun persistsOnlyValidatedCredentialsAndUsesTheRequestedAccountsKeyOnRefresh() =
         runTest {
@@ -94,11 +192,15 @@ class AccountsRepositoryTest {
     private class RecordingApi : ProfilesApi {
         val requests = mutableListOf<AccountCredential>()
         val detailRequests = mutableListOf<Pair<ProfileScope, AccountCredential>>()
+        var profiles = emptyList<ProfileRef>()
+        var configurationName: String? = null
+        var disconnectAfterWrite = false
+        val writes = mutableListOf<String>()
 
         override suspend fun listProfiles(credential: AccountCredential): ProfileList {
             requests += credential
             if (credential.key.value == "synthetic-invalid") throw AccountFailure(AccountError.AUTHENTICATION)
-            return ProfileList(credential.accountId, emptyList())
+            return ProfileList(credential.accountId, profiles.filter { it.scope.accountId == credential.accountId })
         }
 
         override suspend fun getProfile(
@@ -106,7 +208,41 @@ class AccountsRepositoryTest {
             credential: AccountCredential,
         ): ProfileConfiguration {
             detailRequests += scope to credential
-            return ProfileConfiguration(scope, name = null)
+            return ProfileConfiguration(scope, name = configurationName)
+        }
+
+        override suspend fun createProfile(
+            credential: AccountCredential,
+            name: String?,
+        ): ProfileId {
+            val id = ProfileId("created-fixture")
+            profiles += ProfileRef(ProfileScope(credential.accountId, id), name, ProfileRole.OWNER)
+            written("create")
+            return id
+        }
+
+        override suspend fun renameProfile(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            name: String?,
+        ) {
+            check(scope.accountId == credential.accountId)
+            profiles = profiles.map { if (it.scope == scope) it.copy(name = name) else it }
+            written("rename")
+        }
+
+        override suspend fun removeProfile(
+            scope: ProfileScope,
+            credential: AccountCredential,
+        ) {
+            check(scope.accountId == credential.accountId)
+            profiles = profiles.filterNot { it.scope == scope }
+            written("remove")
+        }
+
+        private fun written(action: String) {
+            writes += action
+            if (disconnectAfterWrite) throw AccountFailure(AccountError.NETWORK)
         }
     }
 
@@ -141,9 +277,23 @@ class AccountsRepositoryTest {
             return snapshot
         }
 
+        override fun clearSelection(scope: ProfileScope): Boolean {
+            val current = snapshot.accounts.first { it.id == scope.accountId }
+            if (current.selectedProfileId != scope.profileId) return false
+            snapshot =
+                snapshot.copy(
+                    accounts =
+                        snapshot.accounts.map {
+                            if (it.id == scope.accountId) it.copy(selectedProfileId = null) else it
+                        },
+                )
+            return true
+        }
+
         override fun recordValidation(
             accountId: AccountId,
             clock: Clock,
+            accessibleProfiles: Set<ProfileId>,
         ) = Unit
     }
 }

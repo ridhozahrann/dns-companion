@@ -76,11 +76,25 @@ internal class AccountsFile(
     }
 
     @Synchronized
+    override fun clearSelection(scope: ProfileScope): Boolean {
+        val data = read()
+        if (data.requireAccount(scope.accountId).selectedProfileId != scope.profileId.value) return false
+        update(data, scope.accountId) { it.copy(selectedProfileId = null) }
+        return true
+    }
+
+    @Synchronized
     override fun recordValidation(
         accountId: AccountId,
         clock: Clock,
+        accessibleProfiles: Set<ProfileId>,
     ) {
-        update(read(), accountId) { it.copy(lastValidatedAt = clock.instant().toString()) }
+        update(read(), accountId) { account ->
+            account.copy(
+                lastValidatedAt = clock.instant().toString(),
+                selectedProfileId = account.selectedProfileId?.takeIf { ProfileId(it) in accessibleProfiles },
+            )
+        }
     }
 
     private fun update(

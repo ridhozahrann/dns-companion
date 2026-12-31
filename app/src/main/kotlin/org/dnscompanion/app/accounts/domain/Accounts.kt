@@ -67,6 +67,10 @@ enum class AccountError {
     AUTHENTICATION,
     FORBIDDEN,
     PROFILE_UNAVAILABLE,
+    PROFILE_CHANGED,
+    PROFILE_NAME_INVALID,
+    DUPLICATE_PROFILE_NAME,
+    PROFILE_WRITE_REJECTED,
     RATE_LIMITED,
     NETWORK,
     SERVICE_UNAVAILABLE,
@@ -94,6 +98,10 @@ interface AccountRepository {
     suspend fun selectProfile(scope: ProfileScope): AccountWorkspace
 
     suspend fun readConfiguration(scope: ProfileScope): ProfileDetails
+
+    suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
+
+    suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult
 }
 
 class ConnectAccount(

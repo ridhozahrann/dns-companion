@@ -30,6 +30,14 @@ Prefix P = /profiles/{profile}; path components URL-encoded. All JSON reads use 
 | GET P/analytics/{dimension} | aggregated query data |
 | GET P/logs; GET P/logs/stream; GET P/logs/download; DELETE P/logs | history/stream/export/clear |
 
+### Phase 1 profile writes
+
+Create sends only `name` to `POST /profiles` and leaves defaults to NextDNS. Rename sends only `name` to `PATCH /profiles/{profile}`. Names are optional, with JSON `null` for an unnamed profile. The API calls create with the account key, so a role on an existing profile is irrelevant. Duplicate names are scoped to owned profiles, including the documented HTTP 200 `duplicate` error. The new profile's returned ID is required for a verified create.
+
+Delete and leave both use `DELETE /profiles/{profile}` with no payload. They differ by the server's effective role. The app verifies the target and sanitized configuration before sending and rechecks the role immediately before the request. The documented API provides no atomic role precondition, so a role change between the check and the request remains a race. Both actions end with a fresh account list. Presence or absence in the account verifies observed state and does not imply the ability to restore a deleted profile.
+
+The client suppresses transport replays for all three write methods. A timeout or other ambiguous response leads to one list read for reconciliation. It never automatically repeats the mutation. Source checked on 2026-12-31. [Create a profile](https://docs.nextdns.io/api-reference/profiles/create) · [Update a profile](https://docs.nextdns.io/api-reference/profiles/update) · [Delete or leave a profile](https://docs.nextdns.io/api-reference/profiles/delete).
+
 ## Field allowlist
 Security: threatIntelligenceFeeds, aiThreatDetection, cryptojacking, dnsRebinding, nrd, newlyActiveDomains, algorithmicallyGeneratedDomains, ddns, freeHostingDomains, tunnelingEndpoints, dataDropServices, residentialHosting, untrustedCertificates, dnsPayloadDelivery, decentralizedWebGateways, highRiskTlds, parking. All boolean. Preview fields labeled. Legacy googleSafeBrowsing/idnHomographs/typosquatting/dga are ignored by server: never write. Manual TLD blocking uses bare TLD in denylist; not legacy security.tlds. CSAM canonical settings.csam, not security.csam.
 

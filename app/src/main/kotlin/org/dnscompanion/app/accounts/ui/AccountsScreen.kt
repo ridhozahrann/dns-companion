@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileRole
 
 @Composable
@@ -104,6 +105,7 @@ fun AccountsScreen(
             }
         }
         state.error?.let { error -> item { AccountErrorText(error) } }
+        state.profileNotice?.let { notice -> item { ProfileEditNotice(notice) } }
         if (state.loadingProfiles || state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (account != null) {
             item {
@@ -115,10 +117,17 @@ fun AccountsScreen(
                 TextButton(onClick = actions::refreshProfiles, enabled = !state.busy && !state.loadingProfiles) {
                     Text(stringResource(R.string.refresh_profiles))
                 }
+                TextButton(
+                    onClick = { actions.openProfileAction(ProfileAction.CREATE) },
+                    enabled = !state.busy && !state.loadingProfiles,
+                ) {
+                    Text(stringResource(R.string.create_profile))
+                }
                 if (state.selectedProfile != null) {
                     Button(onClick = onOpenDetails, enabled = !state.busy) {
                         Text(stringResource(R.string.open_profile_details))
                     }
+                    ProfileEditActions(state.selectedProfile?.role, state.busy, actions::openProfileAction)
                 }
             }
             if (profiles?.isEmpty() == true) {
@@ -148,6 +157,15 @@ fun AccountsScreen(
             }
         }
         item { TextButton(onClick = onAbout) { Text(stringResource(R.string.about_action)) } }
+    }
+    state.profileDialog?.let { dialog ->
+        ProfileActionDialog(
+            dialog,
+            state.busy,
+            actions::saveProfileName,
+            actions::confirmProfileRemoval,
+            actions::closeProfileAction,
+        )
     }
 }
 
@@ -275,6 +293,10 @@ internal fun AccountErrorText(error: AccountError) {
             AccountError.AUTHENTICATION -> R.string.error_authentication
             AccountError.FORBIDDEN -> R.string.error_forbidden
             AccountError.PROFILE_UNAVAILABLE -> R.string.error_profile_unavailable
+            AccountError.PROFILE_CHANGED -> R.string.error_profile_changed
+            AccountError.PROFILE_NAME_INVALID -> R.string.error_profile_name
+            AccountError.DUPLICATE_PROFILE_NAME -> R.string.error_duplicate_profile_name
+            AccountError.PROFILE_WRITE_REJECTED -> R.string.error_profile_write_rejected
             AccountError.RATE_LIMITED -> R.string.error_rate_limited
             AccountError.NETWORK -> R.string.error_network
             AccountError.SERVICE_UNAVAILABLE -> R.string.error_unavailable
