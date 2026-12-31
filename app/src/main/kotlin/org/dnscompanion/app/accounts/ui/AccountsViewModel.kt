@@ -27,6 +27,9 @@ import org.dnscompanion.app.accounts.domain.ProfileEditReview
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileScope
+import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.UpdateSecuritySetting
+import org.dnscompanion.app.accounts.domain.canEditConfiguration
 
 data class AccountsUiState(
     val workspace: AccountWorkspace? = null,
@@ -74,11 +77,25 @@ internal sealed interface ProfileDetailsState {
     ) : ProfileDetailsState
 }
 
+internal sealed interface SettingUpdateOutcome {
+    data class Updated(
+        val details: ProfileDetails,
+        val verified: Boolean,
+    ) : SettingUpdateOutcome
+
+    data object Unverified : SettingUpdateOutcome
+
+    data class Failed(
+        val error: AccountError,
+    ) : SettingUpdateOutcome
+}
+
 class AccountsViewModel(
     private val repository: AccountRepository,
 ) : ViewModel() {
     private val connectAccount = ConnectAccount(repository)
     private val getActiveProfileDetails = GetActiveProfileDetails(repository)
+    private val updateSecuritySetting = UpdateSecuritySetting(repository)
     private val manageProfiles = ManageProfiles(repository)
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
@@ -95,6 +112,30 @@ class AccountsViewModel(
                 emit(ProfileDetailsState.Failed(failure.error))
             }
         }
+
+    internal suspend fun updateSecurity(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateOutcome {
+        return try {
+            requireSelectedProfile(scope)
+            val selected = state.value.selectedProfile ?: throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)
+            if (!selected.role.canEditConfiguration()) return SettingUpdateOutcome.Failed(AccountError.FORBIDDEN)
+            val result = updateSecuritySetting(scope, setting, enabled)
+            requireSelectedProfile(scope)
+            if (result.details != null) {
+                SettingUpdateOutcome.Updated(result.details, result.verified)
+            } else {
+                SettingUpdateOutcome.Unverified
+            }
+        } catch (failure: AccountFailure) {
+            if (failure.error == AccountError.FORBIDDEN || failure.error == AccountError.PROFILE_UNAVAILABLE) {
+                refreshProfiles()
+            }
+            SettingUpdateOutcome.Failed(failure.error)
+        }
+    }
 
     private fun requireSelectedProfile(scope: ProfileScope) {
         if (state.value.selectedScope != scope) throw AccountFailure(AccountError.PROFILE_UNAVAILABLE)

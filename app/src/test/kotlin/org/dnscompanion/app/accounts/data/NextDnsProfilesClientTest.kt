@@ -82,6 +82,29 @@ class NextDnsProfilesClientTest {
         }
 
     @Test
+    fun patchesSingleSecurityBooleanAndRejectsHttp200Errors() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("office/a"))
+            enqueue("", 204)
+            enqueue("""{"errors":[{"code":"insufficientRole"}]}""")
+            client.updateSecuritySetting(scope, second, ProfileSetting.THREAT_FEEDS, true)
+            val error =
+                try {
+                    client.updateSecuritySetting(scope, second, ProfileSetting.THREAT_FEEDS, false)
+                    throw AssertionError("Expected insufficient role to be rejected")
+                } catch (failure: AccountFailure) {
+                    failure.error
+                }
+            assertEquals(AccountError.FORBIDDEN, error)
+            val requests = List(2) { server.takeRequest() }
+            assertEquals(listOf("PATCH", "PATCH"), requests.map { it.method })
+            assertEquals(listOf("/profiles/office%2Fa/security", "/profiles/office%2Fa/security"), requests.map { it.path })
+            assertEquals(List(2) { second.key.value }, requests.map { it.getHeader("X-Api-Key") })
+            assertEquals("""{"threatIntelligenceFeeds":true}""", requests[0].body.readUtf8())
+            assertEquals("""{"threatIntelligenceFeeds":false}""", requests[1].body.readUtf8())
+        }
+
+    @Test
     fun readsEncodedProfileWithTheMatchingKeyAndOnlyMapsSupportedData() =
         runTest {
             val scope = ProfileScope(second.accountId, ProfileId("office/a?b"))

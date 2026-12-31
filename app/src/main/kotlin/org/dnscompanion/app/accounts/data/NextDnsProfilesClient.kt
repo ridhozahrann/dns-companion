@@ -7,7 +7,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -28,6 +30,7 @@ import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
+import org.dnscompanion.app.accounts.domain.ProfileSetting
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -66,6 +69,19 @@ internal class NextDnsProfilesClient(
         exchange(profileUrl(scope, credential), credential, scope) { data ->
             readConfiguration(requireData(data), scope)
         }
+
+    override suspend fun updateSecuritySetting(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ) {
+        val field = setting.securityApiField() ?: throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment("security").build()
+        val payload = buildJsonObject { put(field, enabled) }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
 
     override suspend fun createProfile(
         credential: AccountCredential,

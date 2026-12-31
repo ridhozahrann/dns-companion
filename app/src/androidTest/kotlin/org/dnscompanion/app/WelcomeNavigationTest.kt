@@ -155,4 +155,39 @@ class WelcomeNavigationTest {
         compose.onNodeWithText(compose.activity.getString(R.string.config_enabled)).assertIsDisplayed()
         compose.onAllNodes(isToggleable()).assertCountEquals(0)
     }
+
+    @Test
+    fun ownerCanToggleSecuritySettingInProfileDetails() {
+        val scope = ProfileScope(AccountId("synthetic-account"), ProfileId("synthetic-profile"))
+        val configuration =
+            ProfileConfiguration(
+                scope = scope,
+                name = "Owner fixture",
+                availableGroups = setOf(ProfileGroup.SECURITY),
+                settings = mapOf(ProfileSetting.THREAT_FEEDS to true),
+            )
+        val toggled = mutableListOf<Pair<ProfileSetting, Boolean>>()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    ProfileDetailsScreen(
+                        profile = ProfileRef(scope, "Owner fixture", ProfileRole.OWNER),
+                        accountLabel = "Synthetic account",
+                        state = ProfileDetailsState.Ready(ProfileDetails(configuration, Instant.EPOCH)),
+                        onRefresh = {},
+                        onBack = {},
+                        onToggleSecurity = { setting, enabled -> toggled += setting to enabled },
+                    )
+                }
+            }
+        }
+
+        val security = compose.activity.getString(R.string.config_security)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(security))
+        compose.onNodeWithText(security).performClick()
+        val setting = compose.activity.getString(R.string.config_threat_feeds)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(setting))
+        compose.onNode(isToggleable()).performClick()
+        compose.runOnIdle { assertEquals(listOf(ProfileSetting.THREAT_FEEDS to false), toggled) }
+    }
 }

@@ -101,6 +101,12 @@ interface AccountRepository {
 
     suspend fun readConfiguration(scope: ProfileScope): ProfileDetails
 
+    suspend fun updateSecuritySetting(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult
+
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
 
     suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult

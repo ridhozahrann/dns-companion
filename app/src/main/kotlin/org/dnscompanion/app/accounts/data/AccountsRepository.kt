@@ -21,11 +21,14 @@ import org.dnscompanion.app.accounts.domain.ProfileDetails
 import org.dnscompanion.app.accounts.domain.ProfileEdit
 import org.dnscompanion.app.accounts.domain.ProfileEditResult
 import org.dnscompanion.app.accounts.domain.ProfileEditReview
+import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
+import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.SettingUpdateResult
 import java.time.Clock
 import java.util.UUID
 
@@ -41,6 +44,13 @@ internal interface ProfilesApi {
         scope: ProfileScope,
         credential: AccountCredential,
     ): ProfileConfiguration
+
+    suspend fun updateSecuritySetting(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    )
 
     suspend fun createProfile(
         credential: AccountCredential,
@@ -145,6 +155,46 @@ internal class AccountsRepository(
         if (configuration.scope != scope) throw AccountFailure(AccountError.API_RESPONSE)
         return ProfileDetails(configuration, fetchedAt)
     }
+
+    override suspend fun updateSecuritySetting(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult =
+        edits.withLock {
+            if (setting.group != ProfileGroup.SECURITY) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+            val credential =
+                withContext(io) {
+                    checkActiveScope(scope)
+                    AccountCredential(scope.accountId, store.key(scope.accountId))
+                }
+            try {
+                api.updateSecuritySetting(scope, credential, setting, enabled)
+            } catch (failure: AccountFailure) {
+                when (failure.error) {
+                    AccountError.AUTHENTICATION,
+                    AccountError.FORBIDDEN,
+                    AccountError.PROFILE_UNAVAILABLE,
+                    AccountError.RATE_LIMITED,
+                    AccountError.PROFILE_WRITE_REJECTED,
+                    -> throw failure
+                    else -> Unit // The request may have reached NextDNS. Read back once and never replay it.
+                }
+            }
+            val configuration =
+                try {
+                    api.getProfile(scope, credential)
+                } catch (_: AccountFailure) {
+                    return@withLock SettingUpdateResult(details = null, verified = false)
+                }
+            val fetchedAt = clock.instant()
+            withContext(io) { checkActiveScope(scope) }
+            if (configuration.scope != scope) throw AccountFailure(AccountError.API_RESPONSE)
+            SettingUpdateResult(
+                details = ProfileDetails(configuration, fetchedAt),
+                verified = configuration.settings[setting] == enabled,
+            )
+        }
 
     private fun checkActiveScope(scope: ProfileScope) {
         val active = store.workspace().activeAccount

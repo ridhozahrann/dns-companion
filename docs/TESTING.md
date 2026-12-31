@@ -68,3 +68,9 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - The on-device storage test confirms that removing an account deletes its entry and ciphertext from disk, keeps remaining accounts readable across reopen, and leaves an empty workspace after removing the final account.
 - An emulator UI test verifies that `RemoveAccountDialog` shows the local-only consequence copy and requires explicit confirmation before invoking removal.
 - Local offline Windows verification on 2026-12-31 (Temurin JDK 17, Android SDK Platform 37.0, Build-Tools 36.0.0) passed `spotlessCheck`, `:app:lintDebug` (0 errors; 1 pre-existing `PluralsCandidate` warning on `config_seconds`), `:app:testDebugUnitTest` (18 passed: 6 repository, 7 client, 5 ViewModel), `:app:assembleDebug`, and `:app:assembleDebugAndroidTest`. Device execution of the new instrumentation tests, real-account smoke testing, manual accessibility review, and the GitHub Actions run remain open.
+
+## Phase 2 security settings checks (F02)
+
+- Host tests cover `PATCH /profiles/{profile}/security` single-field JSON payloads, HTTP 200 `insufficientRole` error envelopes, verification via a follow-up `GET /profiles/{profile}`, reconciliation of a disconnected write without replaying the `PATCH`, rejection of non-security settings, viewer write prevention, and refreshing roles when an editor receives `FORBIDDEN`.
+- An emulator UI test checks that an owner can expand Security and toggle a present security switch while viewers remain read-only.
+- Local Gradle execution was skipped for this increment per user preference to keep the local laptop light; compilation, formatting (`spotlessCheck`), lint, unit tests, and Android 15 instrumentation tests are pending the next GitHub Actions push at the end of Phase 2.

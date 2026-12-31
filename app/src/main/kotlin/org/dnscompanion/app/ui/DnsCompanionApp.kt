@@ -15,10 +15,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -29,11 +32,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
+import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.ui.AccountsScreen
 import org.dnscompanion.app.accounts.ui.AccountsViewModel
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
+import org.dnscompanion.app.accounts.ui.SettingUpdateOutcome
 
 private const val WELCOME = "welcome"
 private const val ABOUT = "about"
@@ -63,13 +70,54 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                 val account = state.workspace?.activeAccount
                 if (profile != null && account != null) {
                     var refresh by remember(profile.scope) { mutableIntStateOf(0) }
-                    val details =
-                        key(profile.scope, refresh) {
-                            val updates = remember { accounts.profileDetails(profile.scope) }
-                            updates.collectAsStateWithLifecycle(initialValue = ProfileDetailsState.Loading).value
-                        }
+                    var details by remember(profile.scope, refresh) {
+                        mutableStateOf<ProfileDetailsState>(ProfileDetailsState.Loading)
+                    }
+                    var pendingSetting by remember(profile.scope) { mutableStateOf<ProfileSetting?>(null) }
+                    var settingNotice by remember(profile.scope, refresh) { mutableStateOf<Int?>(null) }
+                    var settingError by remember(profile.scope, refresh) { mutableStateOf<AccountError?>(null) }
+                    val coroutineScope = rememberCoroutineScope()
+                    LaunchedEffect(profile.scope, refresh) {
+                        accounts.profileDetails(profile.scope).collect { details = it }
+                    }
                     key(profile.scope) {
-                        ProfileDetailsScreen(profile, account.label, details, { refresh++ }) { navController.popBackStack() }
+                        ProfileDetailsScreen(
+                            profile = profile,
+                            accountLabel = account.label,
+                            state = details,
+                            onRefresh = { refresh++ },
+                            onBack = { navController.popBackStack() },
+                            pendingSetting = pendingSetting,
+                            settingNotice = settingNotice,
+                            settingError = settingError,
+                            onToggleSecurity = { setting, enabled ->
+                                if (pendingSetting == null) {
+                                    pendingSetting = setting
+                                    settingNotice = null
+                                    settingError = null
+                                    coroutineScope.launch {
+                                        when (val outcome = accounts.updateSecurity(profile.scope, setting, enabled)) {
+                                            is SettingUpdateOutcome.Updated -> {
+                                                details = ProfileDetailsState.Ready(outcome.details)
+                                                settingNotice =
+                                                    if (outcome.verified) {
+                                                        R.string.config_setting_verified
+                                                    } else {
+                                                        R.string.config_setting_unverified
+                                                    }
+                                            }
+                                            SettingUpdateOutcome.Unverified -> {
+                                                settingNotice = R.string.config_setting_unverified
+                                            }
+                                            is SettingUpdateOutcome.Failed -> {
+                                                settingError = outcome.error
+                                            }
+                                        }
+                                        pendingSetting = null
+                                    }
+                                }
+                            },
+                        )
                     }
                 } else {
                     InformationScreen(R.string.open_profile_details) {

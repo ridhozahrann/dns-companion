@@ -89,8 +89,28 @@ data class ProfileDetails(
     val fetchedAt: Instant,
 )
 
+data class SettingUpdateResult(
+    val details: ProfileDetails?,
+    val verified: Boolean,
+)
+
+fun ProfileRole.canEditConfiguration(): Boolean = this == ProfileRole.OWNER || this == ProfileRole.EDITOR
+
 class GetActiveProfileDetails(
     private val repository: AccountRepository,
 ) {
     suspend operator fun invoke(scope: ProfileScope): ProfileDetails = repository.readConfiguration(scope)
+}
+
+class UpdateSecuritySetting(
+    private val repository: AccountRepository,
+) {
+    suspend operator fun invoke(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult {
+        if (setting.group != ProfileGroup.SECURITY) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        return repository.updateSecuritySetting(scope, setting, enabled)
+    }
 }

@@ -34,6 +34,8 @@ import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
+import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.SettingUpdateResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -216,6 +218,36 @@ class AccountsViewModelTest {
             assertTrue(viewModel.state.value.accountRemovedNotice)
         }
 
+    @Test
+    fun viewerCannotToggleSecurityAndStaleEditorRefreshesOnForbidden() =
+        runAccountsTest {
+            val scopeA = ProfileScope(a, sharedId)
+            val repository = FakeRepository(AccountWorkspace(listOf(account(a, sharedId)), a))
+            repository.readProfiles = { id ->
+                ProfileList(id, listOf(ProfileRef(scopeA, "Shared", ProfileRole.VIEWER)))
+            }
+            val viewModel = AccountsViewModel(repository)
+            advanceUntilIdle()
+
+            val viewerResult = viewModel.updateSecurity(scopeA, ProfileSetting.THREAT_FEEDS, true)
+            assertEquals(SettingUpdateOutcome.Failed(AccountError.FORBIDDEN), viewerResult)
+            assertEquals(0, repository.securityWrites)
+
+            repository.readProfiles = { id ->
+                ProfileList(id, listOf(ProfileRef(scopeA, "Shared", ProfileRole.EDITOR)))
+            }
+            viewModel.refreshProfiles()
+            advanceUntilIdle()
+            val refreshesBefore = repository.refreshCount
+            repository.updateSecurity = { _, _, _ -> throw AccountFailure(AccountError.FORBIDDEN) }
+
+            val editorResult = viewModel.updateSecurity(scopeA, ProfileSetting.THREAT_FEEDS, true)
+            advanceUntilIdle()
+            assertEquals(SettingUpdateOutcome.Failed(AccountError.FORBIDDEN), editorResult)
+            assertEquals(1, repository.securityWrites)
+            assertEquals(refreshesBefore + 1, repository.refreshCount)
+        }
+
     private fun runAccountsTest(test: suspend TestScope.() -> Unit) =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -239,8 +271,13 @@ class AccountsViewModelTest {
     ) : AccountRepository {
         var readProfiles: suspend (AccountId) -> ProfileList = { ProfileList(it, emptyList()) }
         var readDetails: suspend (ProfileScope) -> ProfileDetails = { error("Not exercised") }
+        var updateSecurity: suspend (ProfileScope, ProfileSetting, Boolean) -> SettingUpdateResult = { _, _, _ ->
+            error("Not exercised")
+        }
         val selections = mutableListOf<ProfileScope>()
         var connectionCount = 0
+        var refreshCount = 0
+        var securityWrites = 0
 
         override suspend fun workspace(): AccountWorkspace = snapshot
 
@@ -267,9 +304,21 @@ class AccountsViewModelTest {
             return snapshot
         }
 
-        override suspend fun refresh(accountId: AccountId): ProfileList = readProfiles(accountId)
+        override suspend fun refresh(accountId: AccountId): ProfileList {
+            refreshCount++
+            return readProfiles(accountId)
+        }
 
         override suspend fun readConfiguration(scope: ProfileScope): ProfileDetails = readDetails(scope)
+
+        override suspend fun updateSecuritySetting(
+            scope: ProfileScope,
+            setting: ProfileSetting,
+            enabled: Boolean,
+        ): SettingUpdateResult {
+            securityWrites++
+            return updateSecurity(scope, setting, enabled)
+        }
 
         override suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview = error("Not exercised")
 

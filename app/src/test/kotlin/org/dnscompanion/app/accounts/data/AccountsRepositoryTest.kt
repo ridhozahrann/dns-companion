@@ -17,6 +17,7 @@ import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
+import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -135,6 +136,33 @@ class AccountsRepositoryTest {
             assertTrue(api.writes.isEmpty())
         }
 
+    @Test
+    fun securityToggleVerifiesRemoteStateAndReconcilesTimeoutWithoutReplay() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val scope = ProfileScope(id, ProfileId("sec-profile"))
+            api.profiles = listOf(ProfileRef(scope, "Home", ProfileRole.OWNER))
+            repository.selectProfile(scope)
+
+            val updated = repository.updateSecuritySetting(scope, ProfileSetting.THREAT_FEEDS, true)
+            assertTrue(updated.verified)
+            assertEquals(true, updated.details?.configuration?.settings?.get(ProfileSetting.THREAT_FEEDS))
+            assertEquals(listOf("security"), api.writes)
+
+            api.disconnectAfterWrite = true
+            val reconciled = repository.updateSecuritySetting(scope, ProfileSetting.THREAT_FEEDS, false)
+            assertTrue(reconciled.verified)
+            assertEquals(false, reconciled.details?.configuration?.settings?.get(ProfileSetting.THREAT_FEEDS))
+            assertEquals(listOf("security", "security"), api.writes)
+
+            val rejectedGroup = rejected { repository.updateSecuritySetting(scope, ProfileSetting.LOGGING, true) }
+            assertEquals(AccountError.PROFILE_WRITE_REJECTED, rejectedGroup)
+            assertEquals(listOf("security", "security"), api.writes)
+        }
+
     private suspend fun rejected(action: suspend () -> Unit): AccountError =
         try {
             action()
@@ -216,6 +244,7 @@ class AccountsRepositoryTest {
         val detailRequests = mutableListOf<Pair<ProfileScope, AccountCredential>>()
         var profiles = emptyList<ProfileRef>()
         var configurationName: String? = null
+        val securitySettings = mutableMapOf<ProfileSetting, Boolean>()
         var disconnectAfterWrite = false
         val writes = mutableListOf<String>()
 
@@ -230,7 +259,18 @@ class AccountsRepositoryTest {
             credential: AccountCredential,
         ): ProfileConfiguration {
             detailRequests += scope to credential
-            return ProfileConfiguration(scope, name = configurationName)
+            return ProfileConfiguration(scope, name = configurationName, settings = securitySettings.toMap())
+        }
+
+        override suspend fun updateSecuritySetting(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            setting: ProfileSetting,
+            enabled: Boolean,
+        ) {
+            check(scope.accountId == credential.accountId)
+            securitySettings[setting] = enabled
+            written("security")
         }
 
         override suspend fun createProfile(

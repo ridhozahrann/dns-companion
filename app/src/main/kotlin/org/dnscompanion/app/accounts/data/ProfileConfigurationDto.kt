@@ -20,6 +20,28 @@ import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationWindow
 import java.time.DayOfWeek
 
+internal fun ProfileSetting.securityApiField(): String? =
+    when (this) {
+        ProfileSetting.THREAT_FEEDS -> "threatIntelligenceFeeds"
+        ProfileSetting.AI_THREATS -> "aiThreatDetection"
+        ProfileSetting.CRYPTOJACKING -> "cryptojacking"
+        ProfileSetting.DNS_REBINDING -> "dnsRebinding"
+        ProfileSetting.NEWLY_REGISTERED -> "nrd"
+        ProfileSetting.NEWLY_ACTIVE -> "newlyActiveDomains"
+        ProfileSetting.GENERATED_DOMAINS -> "algorithmicallyGeneratedDomains"
+        ProfileSetting.DYNAMIC_DNS -> "ddns"
+        ProfileSetting.FREE_HOSTING -> "freeHostingDomains"
+        ProfileSetting.TUNNELING -> "tunnelingEndpoints"
+        ProfileSetting.DATA_DROP -> "dataDropServices"
+        ProfileSetting.RESIDENTIAL_HOSTING -> "residentialHosting"
+        ProfileSetting.UNTRUSTED_CERTIFICATES -> "untrustedCertificates"
+        ProfileSetting.DNS_PAYLOAD -> "dnsPayloadDelivery"
+        ProfileSetting.DECENTRALIZED_GATEWAYS -> "decentralizedWebGateways"
+        ProfileSetting.HIGH_RISK_TLDS -> "highRiskTlds"
+        ProfileSetting.PARKING -> "parking"
+        else -> null
+    }
+
 internal fun readConfiguration(
     data: JsonElement,
     scope: ProfileScope,

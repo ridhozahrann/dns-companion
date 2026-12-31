@@ -86,6 +86,11 @@
     <string name="config_collapse_indicator" translatable="false">−</string>
     <string name="config_enabled">Enabled</string>
     <string name="config_disabled">Disabled</string>
+    <string name="config_read_only_notice">Read-only access. Only profile owners and editors can change settings.</string>
+    <string name="config_security_note">Preview protections are marked. Legacy NextDNS fields ignored by the server are not editable.</string>
+    <string name="config_setting_saving">Saving change with NextDNS…</string>
+    <string name="config_setting_verified">Setting updated and verified.</string>
+    <string name="config_setting_unverified">NextDNS did not confirm this change. Refresh configuration to review the current state.</string>
     <string name="config_security">Security</string>
     <string name="config_privacy">Privacy</string>
     <string name="config_parental">Parental controls</string>

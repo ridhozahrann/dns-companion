@@ -38,6 +38,10 @@ Delete and leave both use `DELETE /profiles/{profile}` with no payload. They dif
 
 The client suppresses transport replays for all three write methods. A timeout or other ambiguous response leads to one list read for reconciliation. It never automatically repeats the mutation. Source checked on 2026-12-31. [Create a profile](https://docs.nextdns.io/api-reference/profiles/create) · [Update a profile](https://docs.nextdns.io/api-reference/profiles/update) · [Delete or leave a profile](https://docs.nextdns.io/api-reference/profiles/delete).
 
+### Phase 2 security writes (F02)
+
+Security toggles send a single documented boolean key to `PATCH /profiles/{profile}/security` with `SingleAttemptBody` and `acceptNoContent = true`. Legacy ignored fields (`googleSafeBrowsing`, `idnHomographs`, `typosquatting`, `dga`, `tlds`) and `csam` are excluded. After a `204` or an ambiguous transport error, the repository performs one `GET /profiles/{profile}` read to verify the resulting boolean without replaying the `PATCH`. Viewers cannot initiate writes; an `insufficientRole` (`403` or HTTP 200 error envelope) triggers a profile list refresh.
+
 ## Field allowlist
 Security: threatIntelligenceFeeds, aiThreatDetection, cryptojacking, dnsRebinding, nrd, newlyActiveDomains, algorithmicallyGeneratedDomains, ddns, freeHostingDomains, tunnelingEndpoints, dataDropServices, residentialHosting, untrustedCertificates, dnsPayloadDelivery, decentralizedWebGateways, highRiskTlds, parking. All boolean. Preview fields labeled. Legacy googleSafeBrowsing/idnHomographs/typosquatting/dga are ignored by server: never write. Manual TLD blocking uses bare TLD in denylist; not legacy security.tlds. CSAM canonical settings.csam, not security.csam.
 

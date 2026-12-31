@@ -17,6 +17,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,11 +37,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
+import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileGroup
 import org.dnscompanion.app.accounts.domain.ProfileRef
+import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.canEditConfiguration
 import java.text.DateFormat
 import java.time.format.TextStyle
 import java.util.Date
@@ -52,6 +56,10 @@ internal fun ProfileDetailsScreen(
     state: ProfileDetailsState,
     onRefresh: () -> Unit,
     onBack: () -> Unit,
+    pendingSetting: ProfileSetting? = null,
+    @StringRes settingNotice: Int? = null,
+    settingError: AccountError? = null,
+    onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     val ready = state as? ProfileDetailsState.Ready
@@ -75,6 +83,25 @@ internal fun ProfileDetailsScreen(
                 )
                 Text(stringResource(R.string.profiles_account, accountLabel))
                 Text(stringResource(R.string.profile_details, stringResource(profile.role.label()), profile.scope.profileId.value))
+                if (!profile.role.canEditConfiguration()) {
+                    Text(stringResource(R.string.config_read_only_notice))
+                }
+                if (pendingSetting != null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(
+                        stringResource(R.string.config_setting_saving),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                if (settingNotice != null) {
+                    Text(
+                        stringResource(settingNotice),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                if (settingError != null) {
+                    AccountErrorText(settingError)
+                }
                 when (state) {
                     ProfileDetailsState.Loading -> {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -100,7 +127,13 @@ internal fun ProfileDetailsScreen(
             }
         }
         if (configuration != null) {
-            configurationSections(configuration, expanded) { section ->
+            configurationSections(
+                config = configuration,
+                profileRole = profile.role,
+                expanded = expanded,
+                pendingSetting = pendingSetting,
+                onToggleSecurity = onToggleSecurity,
+            ) { section ->
                 expanded = if (section in expanded) expanded - section else expanded + section
             }
         }
@@ -109,7 +142,10 @@ internal fun ProfileDetailsScreen(
 
 private fun LazyListScope.configurationSections(
     config: ProfileConfiguration,
+    profileRole: ProfileRole,
     expanded: Set<Int>,
+    pendingSetting: ProfileSetting?,
+    onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)?,
     onToggle: (Int) -> Unit,
 ) {
     ProfileGroup.entries.forEach { group ->
@@ -118,8 +154,30 @@ private fun LazyListScope.configurationSections(
             if (group !in config.availableGroups) {
                 emptyRow(R.string.configuration_unavailable)
             } else {
+                if (group == ProfileGroup.SECURITY) {
+                    item {
+                        Text(
+                            stringResource(R.string.config_security_note),
+                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
                 items(ProfileSetting.entries.filter { it.group == group }) { setting ->
-                    ValueRow(stringResource(setting.label()), flagLabel(config.settings[setting]))
+                    val current = config.settings[setting]
+                    if (group == ProfileGroup.SECURITY &&
+                        profileRole.canEditConfiguration() &&
+                        current != null &&
+                        onToggleSecurity != null
+                    ) {
+                        SecuritySwitchRow(
+                            label = stringResource(setting.label()),
+                            checked = current,
+                            enabled = pendingSetting == null,
+                            onCheckedChange = { onToggleSecurity(setting, it) },
+                        )
+                    } else {
+                        ValueRow(stringResource(setting.label()), flagLabel(current))
+                    }
                 }
                 when (group) {
                     ProfileGroup.SECURITY -> Unit
@@ -276,6 +334,26 @@ private fun ValueRow(
     ListItem(
         headlineContent = { Text(label) },
         supportingContent = value?.let { { Text(it) } },
+    )
+}
+
+@Composable
+private fun SecuritySwitchRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text(label) },
+        supportingContent = { Text(flagLabel(checked)) },
+        trailingContent = {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                enabled = enabled,
+            )
+        },
     )
 }
 
