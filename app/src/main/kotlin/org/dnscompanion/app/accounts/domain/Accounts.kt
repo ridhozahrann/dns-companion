@@ -131,6 +131,44 @@ interface AccountRepository {
         entryId: String,
     ): SettingUpdateResult
 
+    suspend fun updateParentalSetting(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult
+
+    suspend fun loadParentalCatalog(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+    ): List<CatalogEntry>
+
+    suspend fun addParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    ): SettingUpdateResult
+
+    suspend fun updateParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    ): SettingUpdateResult
+
+    suspend fun removeParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+    ): SettingUpdateResult
+
+    suspend fun updateRecreationSchedule(
+        scope: ProfileScope,
+        schedule: RecreationSchedule,
+    ): SettingUpdateResult
+
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
 
     suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult

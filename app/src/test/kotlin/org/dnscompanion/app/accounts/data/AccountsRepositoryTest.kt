@@ -11,6 +11,7 @@ import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileEdit
@@ -18,8 +19,11 @@ import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
+import org.dnscompanion.app.accounts.domain.RecreationWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,6 +31,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -194,6 +199,33 @@ class AccountsRepositoryTest {
             assertEquals(listOf("privacy", "catalog-add", "catalog-remove"), api.writes)
         }
 
+    @Test
+    fun parentalRuleUpdatesAndRecreationReplacementAndClearingVerify() =
+        runTest {
+            val store = MemoryStore()
+            val api = RecordingApi()
+            val repository = AccountsRepository(store, api, StandardTestDispatcher(testScheduler))
+            val id = repository.connect("Home", ApiKey("synthetic-owner")).profiles.accountId
+            val scope = ProfileScope(id, ProfileId("parental-profile"))
+            api.profiles = listOf(ProfileRef(scope, "Home", ProfileRole.OWNER))
+            repository.selectProfile(scope)
+
+            assertTrue(
+                repository.addParentalRule(scope, ParentalCatalogKind.SERVICES, "tiktok", active = true, recreation = false).verified,
+            )
+            assertTrue(
+                repository.updateParentalRule(scope, ParentalCatalogKind.SERVICES, "tiktok", active = false, recreation = true).verified,
+            )
+            val schedule = RecreationSchedule("UTC", mapOf(DayOfWeek.MONDAY to RecreationWindow("18:00:00", "20:00:00")))
+            assertTrue(repository.updateRecreationSchedule(scope, schedule).verified)
+            assertEquals(schedule, api.recreation)
+
+            assertTrue(repository.updateRecreationSchedule(scope, RecreationSchedule("UTC", emptyMap())).verified)
+            assertTrue(api.recreation?.times.orEmpty().isEmpty())
+            assertTrue(repository.removeParentalRule(scope, ParentalCatalogKind.SERVICES, "tiktok").verified)
+            assertTrue(api.parentalServices.isEmpty())
+        }
+
     private suspend fun rejected(action: suspend () -> Unit): AccountError =
         try {
             action()
@@ -278,6 +310,9 @@ class AccountsRepositoryTest {
         val securitySettings = mutableMapOf<ProfileSetting, Boolean>()
         val blocklists = mutableListOf<String>()
         val natives = mutableListOf<String>()
+        val parentalServices = mutableListOf<ProfileRule>()
+        val parentalCategories = mutableListOf<ProfileRule>()
+        var recreation: RecreationSchedule? = null
         var catalogEntries = emptyList<CatalogEntry>()
         var disconnectAfterWrite = false
         val writes = mutableListOf<String>()
@@ -299,6 +334,9 @@ class AccountsRepositoryTest {
                 settings = securitySettings.toMap(),
                 blocklists = blocklists.toList(),
                 nativeProtections = natives.toList(),
+                parentalServices = parentalServices.toList(),
+                parentalCategories = parentalCategories.toList(),
+                recreation = recreation,
             )
         }
 
@@ -351,6 +389,73 @@ class AccountsRepositoryTest {
             val target = if (kind == PrivacyCatalogKind.BLOCKLISTS) blocklists else natives
             target.remove(entryId)
             written("catalog-remove")
+        }
+
+        override suspend fun updateParentalSetting(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            setting: ProfileSetting,
+            enabled: Boolean,
+        ) {
+            check(scope.accountId == credential.accountId)
+            securitySettings[setting] = enabled
+            written("parental")
+        }
+
+        override suspend fun listParentalCatalog(
+            credential: AccountCredential,
+            kind: ParentalCatalogKind,
+        ): List<CatalogEntry> = catalogEntries
+
+        override suspend fun addParentalRule(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: ParentalCatalogKind,
+            entryId: String,
+            active: Boolean,
+            recreation: Boolean,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == ParentalCatalogKind.SERVICES) parentalServices else parentalCategories
+            target += ProfileRule(entryId, active, recreation)
+            written("parental-add")
+        }
+
+        override suspend fun updateParentalRule(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: ParentalCatalogKind,
+            entryId: String,
+            active: Boolean,
+            recreation: Boolean,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == ParentalCatalogKind.SERVICES) parentalServices else parentalCategories
+            val index = target.indexOfFirst { it.id == entryId }
+            if (index >= 0) target[index] = ProfileRule(entryId, active, recreation)
+            written("parental-update")
+        }
+
+        override suspend fun removeParentalRule(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            kind: ParentalCatalogKind,
+            entryId: String,
+        ) {
+            check(scope.accountId == credential.accountId)
+            val target = if (kind == ParentalCatalogKind.SERVICES) parentalServices else parentalCategories
+            target.removeAll { it.id == entryId }
+            written("parental-remove")
+        }
+
+        override suspend fun updateRecreationSchedule(
+            scope: ProfileScope,
+            credential: AccountCredential,
+            schedule: RecreationSchedule,
+        ) {
+            check(scope.accountId == credential.accountId)
+            recreation = schedule
+            written("recreation")
         }
 
         override suspend fun createProfile(

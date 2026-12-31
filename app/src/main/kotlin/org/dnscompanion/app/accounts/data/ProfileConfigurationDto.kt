@@ -7,7 +7,9 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.put
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.CatalogEntry
@@ -50,6 +52,38 @@ internal fun ProfileSetting.privacyApiField(): String? =
         ProfileSetting.AFFILIATE_LINKS -> "allowAffiliate"
         else -> null
     }
+
+internal fun ProfileSetting.parentalApiField(): String? =
+    when (this) {
+        ProfileSetting.SAFE_SEARCH -> "safeSearch"
+        ProfileSetting.YOUTUBE_RESTRICTED -> "youtubeRestrictedMode"
+        ProfileSetting.BLOCK_BYPASS -> "blockBypass"
+        else -> null
+    }
+
+internal fun encodeRecreationPatch(schedule: RecreationSchedule): String =
+    buildJsonObject {
+        put(
+            "recreation",
+            buildJsonObject {
+                put("timezone", schedule.timezone)
+                put(
+                    "times",
+                    buildJsonObject {
+                        schedule.times.orEmpty().forEach { (day, window) ->
+                            put(
+                                day.name.lowercase(),
+                                buildJsonObject {
+                                    put("start", window.start)
+                                    put("end", window.end)
+                                },
+                            )
+                        }
+                    },
+                )
+            },
+        )
+    }.toString()
 
 internal fun readCatalogEntries(data: JsonElement): List<CatalogEntry> {
     val ids = mutableSetOf<String>()

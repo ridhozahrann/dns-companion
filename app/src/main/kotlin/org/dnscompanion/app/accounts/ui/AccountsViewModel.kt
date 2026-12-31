@@ -20,8 +20,10 @@ import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectAccount
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
+import org.dnscompanion.app.accounts.domain.ManageParentalCatalog
 import org.dnscompanion.app.accounts.domain.ManagePrivacyCatalog
 import org.dnscompanion.app.accounts.domain.ManageProfiles
+import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileDetails
@@ -31,8 +33,11 @@ import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
+import org.dnscompanion.app.accounts.domain.UpdateParentalSetting
 import org.dnscompanion.app.accounts.domain.UpdatePrivacySetting
+import org.dnscompanion.app.accounts.domain.UpdateRecreationSchedule
 import org.dnscompanion.app.accounts.domain.UpdateSecuritySetting
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
 
@@ -117,6 +122,9 @@ class AccountsViewModel(
     private val updateSecuritySetting = UpdateSecuritySetting(repository)
     private val updatePrivacySetting = UpdatePrivacySetting(repository)
     private val managePrivacyCatalog = ManagePrivacyCatalog(repository)
+    private val updateParentalSetting = UpdateParentalSetting(repository)
+    private val manageParentalCatalog = ManageParentalCatalog(repository)
+    private val updateRecreation = UpdateRecreationSchedule(repository)
     private val manageProfiles = ManageProfiles(repository)
     private val mutableState = MutableStateFlow(AccountsUiState())
     val state = mutableState.asStateFlow()
@@ -170,6 +178,52 @@ class AccountsViewModel(
         kind: PrivacyCatalogKind,
         entryId: String,
     ): SettingUpdateOutcome = executeSettingUpdate(scope) { managePrivacyCatalog.remove(scope, kind, entryId) }
+
+    internal suspend fun updateParental(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateParentalSetting(scope, setting, enabled) }
+
+    internal suspend fun loadParentalCatalog(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+    ): CatalogState =
+        try {
+            requireSelectedProfile(scope)
+            val entries = manageParentalCatalog.load(scope, kind)
+            requireSelectedProfile(scope)
+            CatalogState.Ready(entries)
+        } catch (failure: AccountFailure) {
+            CatalogState.Failed(failure.error)
+        }
+
+    internal suspend fun addParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageParentalCatalog.add(scope, kind, entryId, active, recreation) }
+
+    internal suspend fun updateParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageParentalCatalog.update(scope, kind, entryId, active, recreation) }
+
+    internal suspend fun removeParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { manageParentalCatalog.remove(scope, kind, entryId) }
+
+    internal suspend fun updateRecreationSchedule(
+        scope: ProfileScope,
+        schedule: RecreationSchedule,
+    ): SettingUpdateOutcome = executeSettingUpdate(scope) { updateRecreation(scope, schedule) }
 
     private suspend fun executeSettingUpdate(
         scope: ProfileScope,

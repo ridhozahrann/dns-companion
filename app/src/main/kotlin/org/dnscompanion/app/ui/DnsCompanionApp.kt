@@ -35,6 +35,7 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.ui.AccountsScreen
@@ -81,6 +82,8 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                     var settingError by remember(profile.scope, refresh) { mutableStateOf<AccountError?>(null) }
                     var blocklistCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
                     var nativeCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
+                    var servicesCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
+                    var categoriesCatalog by remember(profile.scope) { mutableStateOf<CatalogState>(CatalogState.Idle) }
                     val coroutineScope = rememberCoroutineScope()
                     val runMutation: (ProfileSetting?, suspend () -> SettingUpdateOutcome) -> Unit = { setting, call ->
                         if (pendingSetting == null && !busyAction) {
@@ -127,11 +130,16 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             settingError = settingError,
                             blocklistCatalog = blocklistCatalog,
                             nativeCatalog = nativeCatalog,
+                            servicesCatalog = servicesCatalog,
+                            categoriesCatalog = categoriesCatalog,
                             onToggleSecurity = { setting, enabled ->
                                 runMutation(setting) { accounts.updateSecurity(profile.scope, setting, enabled) }
                             },
                             onTogglePrivacy = { setting, enabled ->
                                 runMutation(setting) { accounts.updatePrivacy(profile.scope, setting, enabled) }
+                            },
+                            onToggleParental = { setting, enabled ->
+                                runMutation(setting) { accounts.updateParental(profile.scope, setting, enabled) }
                             },
                             onLoadCatalog = { kind ->
                                 if (kind == PrivacyCatalogKind.BLOCKLISTS) {
@@ -153,6 +161,37 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             },
                             onRemovePrivacyItem = { kind, entryId ->
                                 runMutation(null) { accounts.removePrivacyItem(profile.scope, kind, entryId) }
+                            },
+                            onLoadParentalCatalog = { kind ->
+                                if (kind == ParentalCatalogKind.SERVICES) {
+                                    servicesCatalog = CatalogState.Loading
+                                } else {
+                                    categoriesCatalog = CatalogState.Loading
+                                }
+                                coroutineScope.launch {
+                                    val loaded = accounts.loadParentalCatalog(profile.scope, kind)
+                                    if (kind == ParentalCatalogKind.SERVICES) {
+                                        servicesCatalog = loaded
+                                    } else {
+                                        categoriesCatalog = loaded
+                                    }
+                                }
+                            },
+                            onAddParentalRule = { kind, entryId ->
+                                runMutation(null) {
+                                    accounts.addParentalRule(profile.scope, kind, entryId, active = true, recreation = false)
+                                }
+                            },
+                            onUpdateParentalRule = { kind, entryId, active, recreation ->
+                                runMutation(null) {
+                                    accounts.updateParentalRule(profile.scope, kind, entryId, active, recreation)
+                                }
+                            },
+                            onRemoveParentalRule = { kind, entryId ->
+                                runMutation(null) { accounts.removeParentalRule(profile.scope, kind, entryId) }
+                            },
+                            onUpdateRecreation = { schedule ->
+                                runMutation(null) { accounts.updateRecreationSchedule(profile.scope, schedule) }
                             },
                         )
                     }

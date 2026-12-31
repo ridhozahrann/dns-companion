@@ -17,6 +17,7 @@ import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
@@ -28,8 +29,11 @@ import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileList
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
+import org.dnscompanion.app.accounts.domain.RecreationScheduleValidator
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
 import java.time.Clock
 import java.util.UUID
@@ -78,6 +82,49 @@ internal interface ProfilesApi {
         credential: AccountCredential,
         kind: PrivacyCatalogKind,
         entryId: String,
+    )
+
+    suspend fun updateParentalSetting(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    )
+
+    suspend fun listParentalCatalog(
+        credential: AccountCredential,
+        kind: ParentalCatalogKind,
+    ): List<CatalogEntry>
+
+    suspend fun addParentalRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    )
+
+    suspend fun updateParentalRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    )
+
+    suspend fun removeParentalRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: ParentalCatalogKind,
+        entryId: String,
+    )
+
+    suspend fun updateRecreationSchedule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        schedule: RecreationSchedule,
     )
 
     suspend fun createProfile(
@@ -248,6 +295,107 @@ internal class AccountsRepository(
                 observed != null && entryId !in observed
             },
         )
+
+    override suspend fun updateParentalSetting(
+        scope: ProfileScope,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ): SettingUpdateResult {
+        if (setting.group != ProfileGroup.PARENTAL) throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        return executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updateParentalSetting(scope, credential, setting, enabled) },
+            verify = { configuration -> configuration.settings[setting] == enabled },
+        )
+    }
+
+    override suspend fun loadParentalCatalog(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+    ): List<CatalogEntry> {
+        val credential =
+            withContext(io) {
+                checkActiveScope(scope)
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val entries = api.listParentalCatalog(credential, kind)
+        withContext(io) { checkActiveScope(scope) }
+        return entries
+    }
+
+    override suspend fun addParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.addParentalRule(scope, credential, kind, entryId, active, recreation) },
+            verify = { configuration ->
+                parentalRules(configuration, kind)?.contains(ProfileRule(entryId, active, recreation)) == true
+            },
+        )
+
+    override suspend fun updateParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updateParentalRule(scope, credential, kind, entryId, active, recreation) },
+            verify = { configuration ->
+                parentalRules(configuration, kind)?.contains(ProfileRule(entryId, active, recreation)) == true
+            },
+        )
+
+    override suspend fun removeParentalRule(
+        scope: ProfileScope,
+        kind: ParentalCatalogKind,
+        entryId: String,
+    ): SettingUpdateResult =
+        executeAndVerify(
+            scope = scope,
+            write = { credential -> api.removeParentalRule(scope, credential, kind, entryId) },
+            verify = { configuration ->
+                val observed = parentalRules(configuration, kind)
+                observed != null && observed.none { it.id == entryId }
+            },
+        )
+
+    override suspend fun updateRecreationSchedule(
+        scope: ProfileScope,
+        schedule: RecreationSchedule,
+    ): SettingUpdateResult {
+        val validated = RecreationScheduleValidator.validate(schedule)
+        return executeAndVerify(
+            scope = scope,
+            write = { credential -> api.updateRecreationSchedule(scope, credential, validated) },
+            verify = { configuration ->
+                val observed = configuration.recreation
+                if (validated.times.orEmpty().isEmpty()) {
+                    observed?.times.orEmpty().isEmpty()
+                } else {
+                    observed != null &&
+                        observed.timezone == validated.timezone &&
+                        observed.times.orEmpty() == validated.times.orEmpty()
+                }
+            },
+        )
+    }
+
+    private fun parentalRules(
+        configuration: ProfileConfiguration,
+        kind: ParentalCatalogKind,
+    ): List<ProfileRule>? =
+        when (kind) {
+            ParentalCatalogKind.SERVICES -> configuration.parentalServices
+            ParentalCatalogKind.CATEGORIES -> configuration.parentalCategories
+        }
 
     private fun catalogSelection(
         configuration: ProfileConfiguration,

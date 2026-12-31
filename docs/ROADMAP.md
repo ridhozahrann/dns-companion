@@ -6,7 +6,7 @@ Phase 0 starts with the offline Android app and local test fixtures. See [founda
 
 Phase 1 implementation is complete, including account connection, local account removal, isolated profile lists, active-profile selection, read-only configuration details, and profile creation, rename, delete, and leave. It has been pushed to GitHub Actions for verification. Local account removal remains separate from remote profile management.
 
-Phase 2 is in progress with F02 security settings toggles (`PATCH /profiles/{profile}/security`) and F03 privacy switches plus dynamic blocklist/native catalogs (`PATCH /profiles/{profile}/privacy`, `GET /privacy/{blocklists|natives}`, `POST`/`DELETE /profiles/{profile}/privacy/{blocklists|natives}`), with owner/editor gating, read-back verification, and no replay on ambiguous errors. Verification is deferred to GitHub Actions at the end of the phase to keep local development lightweight.
+Phase 2 is in progress with F02 security settings, F03 privacy switches/catalogs, and F04 parental controls/recreation schedule (`PATCH /profiles/{profile}/parentalControl`, `GET /parentalControl/{services|categories}`, `POST`/`PATCH`/`DELETE /profiles/{profile}/parentalControl/{services|categories}`), with owner/editor gating, read-back verification, and no replay on ambiguous errors. Verification is deferred to GitHub Actions at the end of the phase to keep local development lightweight.
 
 | Phase | Deliverables | Exit criteria |
 |---|---|---|

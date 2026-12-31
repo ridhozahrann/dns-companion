@@ -25,6 +25,7 @@ import org.dnscompanion.app.accounts.domain.AccountWorkspace
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectedAccount
+import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileDetails
@@ -37,6 +38,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -277,6 +279,32 @@ class AccountsViewModelTest {
             )
         }
 
+    @Test
+    fun viewerCannotModifyParentalRulesOrSchedule() =
+        runAccountsTest {
+            val scopeA = ProfileScope(a, sharedId)
+            val repository = FakeRepository(AccountWorkspace(listOf(account(a, sharedId)), a))
+            repository.readProfiles = { id ->
+                ProfileList(id, listOf(ProfileRef(scopeA, "Shared", ProfileRole.VIEWER)))
+            }
+            val viewModel = AccountsViewModel(repository)
+            advanceUntilIdle()
+
+            assertEquals(
+                SettingUpdateOutcome.Failed(AccountError.FORBIDDEN),
+                viewModel.updateParental(scopeA, ProfileSetting.SAFE_SEARCH, true),
+            )
+            assertEquals(
+                SettingUpdateOutcome.Failed(AccountError.FORBIDDEN),
+                viewModel.addParentalRule(scopeA, ParentalCatalogKind.SERVICES, "tiktok", active = true, recreation = false),
+            )
+            assertEquals(
+                SettingUpdateOutcome.Failed(AccountError.FORBIDDEN),
+                viewModel.updateRecreationSchedule(scopeA, RecreationSchedule("UTC", emptyMap())),
+            )
+            assertEquals(0, repository.parentalWrites)
+        }
+
     private fun runAccountsTest(test: suspend TestScope.() -> Unit) =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -309,6 +337,7 @@ class AccountsViewModelTest {
         var refreshCount = 0
         var securityWrites = 0
         var privacyWrites = 0
+        var parentalWrites = 0
 
         override suspend fun workspace(): AccountWorkspace = snapshot
 
@@ -380,6 +409,59 @@ class AccountsViewModelTest {
             entryId: String,
         ): SettingUpdateResult {
             privacyWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun updateParentalSetting(
+            scope: ProfileScope,
+            setting: ProfileSetting,
+            enabled: Boolean,
+        ): SettingUpdateResult {
+            parentalWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun loadParentalCatalog(
+            scope: ProfileScope,
+            kind: ParentalCatalogKind,
+        ): List<CatalogEntry> = emptyList()
+
+        override suspend fun addParentalRule(
+            scope: ProfileScope,
+            kind: ParentalCatalogKind,
+            entryId: String,
+            active: Boolean,
+            recreation: Boolean,
+        ): SettingUpdateResult {
+            parentalWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun updateParentalRule(
+            scope: ProfileScope,
+            kind: ParentalCatalogKind,
+            entryId: String,
+            active: Boolean,
+            recreation: Boolean,
+        ): SettingUpdateResult {
+            parentalWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun removeParentalRule(
+            scope: ProfileScope,
+            kind: ParentalCatalogKind,
+            entryId: String,
+        ): SettingUpdateResult {
+            parentalWrites++
+            error("Not exercised")
+        }
+
+        override suspend fun updateRecreationSchedule(
+            scope: ProfileScope,
+            schedule: RecreationSchedule,
+        ): SettingUpdateResult {
+            parentalWrites++
             error("Not exercised")
         }
 

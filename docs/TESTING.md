@@ -80,3 +80,9 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Host tests cover `PATCH /profiles/{profile}/privacy`, dynamic catalog discovery via `GET /privacy/blocklists`, single-item `POST` and `DELETE` for blocklists/natives, HTTP 200 `duplicate` mapped to `DUPLICATE_ENTRY`, preserving sibling selections across add/remove, reconciling a disconnected add without replaying `POST`, viewer write prevention, and exposing catalog load failures cleanly.
 - An emulator UI test checks that unknown catalog IDs render safely with a warning label and allow owner removal.
 - Local Gradle execution was skipped for F03 per user preference; verification is pending the GitHub Actions run at the end of Phase 2.
+
+## Phase 2 parental controls checks (F04)
+
+- Host tests cover `RecreationScheduleValidator` (IANA zones, half-hour intervals, `24:00:00` midnight end, empty schedule, invalid timezone/minutes/order), `PATCH /profiles/{profile}/parentalControl`, dynamic catalog discovery, `POST`/`PATCH` (both booleans)/`DELETE` for parental rules, full recreation schedule replacement and clearing verification, and viewer write prevention.
+- An emulator UI test checks that `RecreationScheduleDialog` shows the clearing warning when `times` is empty and requires explicit confirmation.
+- Local Gradle execution was skipped for F04 per user preference; verification is pending the GitHub Actions run at the end of Phase 2.

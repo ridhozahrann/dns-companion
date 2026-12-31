@@ -25,6 +25,7 @@ import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileId
@@ -33,6 +34,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -158,6 +160,122 @@ internal class NextDnsProfilesClient(
         when (this) {
             PrivacyCatalogKind.BLOCKLISTS -> "blocklists"
             PrivacyCatalogKind.NATIVES -> "natives"
+        }
+
+    override suspend fun updateParentalSetting(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        setting: ProfileSetting,
+        enabled: Boolean,
+    ) {
+        val field = setting.parentalApiField() ?: throw AccountFailure(AccountError.PROFILE_WRITE_REJECTED)
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment("parentalControl").build()
+        val payload = buildJsonObject { put(field, enabled) }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
+    override suspend fun listParentalCatalog(
+        credential: AccountCredential,
+        kind: ParentalCatalogKind,
+    ): List<CatalogEntry> {
+        val endpoint = url.newBuilder().encodedPath("/parentalControl/${kind.pathSegment()}").build()
+        return exchange(endpoint, credential) { data -> readCatalogEntries(requireData(data)) }
+    }
+
+    override suspend fun addParentalRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("parentalControl")
+                .addPathSegment(kind.pathSegment())
+                .build()
+        val payload =
+            buildJsonObject {
+                put("id", entryId)
+                put("active", active)
+                put("recreation", recreation)
+            }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(
+            endpoint,
+            credential,
+            scope,
+            "POST",
+            body,
+            acceptNoContent = true,
+            duplicateError = AccountError.DUPLICATE_ENTRY,
+        ) { Unit }
+    }
+
+    override suspend fun updateParentalRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: ParentalCatalogKind,
+        entryId: String,
+        active: Boolean,
+        recreation: Boolean,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("parentalControl")
+                .addPathSegment(kind.pathSegment())
+                .addPathSegment(entryId)
+                .build()
+        val payload =
+            buildJsonObject {
+                put("active", active)
+                put("recreation", recreation)
+            }.toString()
+        val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
+    override suspend fun removeParentalRule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        kind: ParentalCatalogKind,
+        entryId: String,
+    ) {
+        val endpoint =
+            profileUrl(scope, credential)
+                .newBuilder()
+                .addPathSegment("parentalControl")
+                .addPathSegment(kind.pathSegment())
+                .addPathSegment(entryId)
+                .build()
+        exchange(
+            endpoint,
+            credential,
+            scope,
+            "DELETE",
+            SingleAttemptBody(ByteArray(0).toRequestBody()),
+            acceptNoContent = true,
+        ) { Unit }
+    }
+
+    override suspend fun updateRecreationSchedule(
+        scope: ProfileScope,
+        credential: AccountCredential,
+        schedule: RecreationSchedule,
+    ) {
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment("parentalControl").build()
+        val body = SingleAttemptBody(encodeRecreationPatch(schedule).toRequestBody("application/json".toMediaType()))
+        exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
+    private fun ParentalCatalogKind.pathSegment(): String =
+        when (this) {
+            ParentalCatalogKind.SERVICES -> "services"
+            ParentalCatalogKind.CATEGORIES -> "categories"
         }
 
     override suspend fun createProfile(

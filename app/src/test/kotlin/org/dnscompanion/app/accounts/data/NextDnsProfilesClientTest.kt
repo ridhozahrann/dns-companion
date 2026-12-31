@@ -10,11 +10,14 @@ import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.ApiKey
 import org.dnscompanion.app.accounts.domain.CatalogEntry
+import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileId
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
+import org.dnscompanion.app.accounts.domain.RecreationWindow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -145,6 +148,51 @@ class NextDnsProfilesClientTest {
             assertEquals("""{"disguisedTrackers":true}""", requests[0].body.readUtf8())
             assertEquals("""{"id":"oisd"}""", requests[2].body.readUtf8())
             assertEquals(0L, requests[3].bodySize)
+        }
+
+    @Test
+    fun handlesParentalControlsCatalogRulesAndRecreationSchedule() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("office/a"))
+            enqueue("", 204)
+            enqueue("""{"data":[{"id":"tiktok","name":"TikTok"}]}""")
+            enqueue("", 204)
+            enqueue("", 204)
+            enqueue("", 204)
+            enqueue("", 204)
+
+            client.updateParentalSetting(scope, second, ProfileSetting.SAFE_SEARCH, true)
+            val catalog = client.listParentalCatalog(second, ParentalCatalogKind.SERVICES)
+            assertEquals(listOf(CatalogEntry("tiktok", "TikTok")), catalog)
+            client.addParentalRule(scope, second, ParentalCatalogKind.SERVICES, "tiktok", active = true, recreation = false)
+            client.updateParentalRule(scope, second, ParentalCatalogKind.SERVICES, "tiktok", active = false, recreation = true)
+            client.removeParentalRule(scope, second, ParentalCatalogKind.SERVICES, "tiktok")
+            client.updateRecreationSchedule(
+                scope,
+                second,
+                RecreationSchedule("UTC", mapOf(DayOfWeek.MONDAY to RecreationWindow("18:00:00", "20:00:00"))),
+            )
+
+            val requests = List(6) { server.takeRequest() }
+            assertEquals(listOf("PATCH", "GET", "POST", "PATCH", "DELETE", "PATCH"), requests.map { it.method })
+            assertEquals(
+                listOf(
+                    "/profiles/office%2Fa/parentalControl",
+                    "/parentalControl/services",
+                    "/profiles/office%2Fa/parentalControl/services",
+                    "/profiles/office%2Fa/parentalControl/services/tiktok",
+                    "/profiles/office%2Fa/parentalControl/services/tiktok",
+                    "/profiles/office%2Fa/parentalControl",
+                ),
+                requests.map { it.path },
+            )
+            assertEquals("""{"safeSearch":true}""", requests[0].body.readUtf8())
+            assertEquals("""{"id":"tiktok","active":true,"recreation":false}""", requests[2].body.readUtf8())
+            assertEquals("""{"active":false,"recreation":true}""", requests[3].body.readUtf8())
+            assertEquals(
+                """{"recreation":{"timezone":"UTC","times":{"monday":{"start":"18:00:00","end":"20:00:00"}}}}""",
+                requests[5].body.readUtf8(),
+            )
         }
 
     @Test

@@ -30,11 +30,13 @@ import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.ui.CatalogState
 import org.dnscompanion.app.accounts.ui.ProfileActionDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.ProfileDialog
+import org.dnscompanion.app.accounts.ui.RecreationScheduleDialog
 import org.dnscompanion.app.accounts.ui.RemoveAccountDialog
 import org.dnscompanion.app.ui.DnsCompanionTheme
 import org.junit.Assert.assertEquals
@@ -230,5 +232,29 @@ class WelcomeNavigationTest {
         compose.onNodeWithText(unknownNotice).assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.config_privacy_remove)).performClick()
         compose.runOnIdle { assertEquals(listOf(PrivacyCatalogKind.BLOCKLISTS to "custom-unknown-id"), removed) }
+    }
+
+    @Test
+    fun recreationScheduleDialogShowsClearWarningAndRequiresConfirmation() {
+        val confirmed = mutableListOf<RecreationSchedule>()
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    RecreationScheduleDialog(
+                        initial = RecreationSchedule("UTC", emptyMap()),
+                        busy = false,
+                        onConfirm = { confirmed += it },
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+
+        val warning = compose.activity.getString(R.string.config_recreation_clear_warning)
+        compose.onNodeWithText(warning).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.config_recreation_confirm_clear)).performClick()
+        compose.runOnIdle {
+            assertEquals(listOf(RecreationSchedule("UTC", emptyMap())), confirmed)
+        }
     }
 }

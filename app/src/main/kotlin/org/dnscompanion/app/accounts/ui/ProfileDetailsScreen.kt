@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.ParentalCatalogKind
 import org.dnscompanion.app.accounts.domain.PrivacyCatalogKind
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileGroup
@@ -48,6 +49,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
 import java.text.DateFormat
 import java.time.format.TextStyle
@@ -66,14 +68,24 @@ internal fun ProfileDetailsScreen(
     settingError: AccountError? = null,
     blocklistCatalog: CatalogState = CatalogState.Idle,
     nativeCatalog: CatalogState = CatalogState.Idle,
+    servicesCatalog: CatalogState = CatalogState.Idle,
+    categoriesCatalog: CatalogState = CatalogState.Idle,
     onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)? = null,
     onTogglePrivacy: ((ProfileSetting, Boolean) -> Unit)? = null,
+    onToggleParental: ((ProfileSetting, Boolean) -> Unit)? = null,
     onLoadCatalog: ((PrivacyCatalogKind) -> Unit)? = null,
     onAddPrivacyItem: ((PrivacyCatalogKind, String) -> Unit)? = null,
     onRemovePrivacyItem: ((PrivacyCatalogKind, String) -> Unit)? = null,
+    onLoadParentalCatalog: ((ParentalCatalogKind) -> Unit)? = null,
+    onAddParentalRule: ((ParentalCatalogKind, String) -> Unit)? = null,
+    onUpdateParentalRule: ((ParentalCatalogKind, String, Boolean, Boolean) -> Unit)? = null,
+    onRemoveParentalRule: ((ParentalCatalogKind, String) -> Unit)? = null,
+    onUpdateRecreation: ((RecreationSchedule) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(emptySet<Int>()) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
+    var parentalPickerKind by remember { mutableStateOf<ParentalCatalogKind?>(null) }
+    var editingRecreation by remember { mutableStateOf(false) }
     val isBusy = pendingSetting != null || busyAction
     val ready = state as? ProfileDetailsState.Ready
     val configuration = ready?.details?.configuration
@@ -147,8 +159,11 @@ internal fun ProfileDetailsScreen(
                 isBusy = isBusy,
                 blocklistCatalog = blocklistCatalog,
                 nativeCatalog = nativeCatalog,
+                servicesCatalog = servicesCatalog,
+                categoriesCatalog = categoriesCatalog,
                 onToggleSecurity = onToggleSecurity,
                 onTogglePrivacy = onTogglePrivacy,
+                onToggleParental = onToggleParental,
                 onOpenPicker = { kind ->
                     pickerKind = kind
                     val catalog = if (kind == PrivacyCatalogKind.BLOCKLISTS) blocklistCatalog else nativeCatalog
@@ -157,6 +172,21 @@ internal fun ProfileDetailsScreen(
                     }
                 },
                 onRemovePrivacyItem = onRemovePrivacyItem,
+                onOpenParentalPicker = { kind ->
+                    parentalPickerKind = kind
+                    val catalog = if (kind == ParentalCatalogKind.SERVICES) servicesCatalog else categoriesCatalog
+                    if (catalog is CatalogState.Idle || catalog is CatalogState.Failed) {
+                        onLoadParentalCatalog?.invoke(kind)
+                    }
+                },
+                onUpdateParentalRule = onUpdateParentalRule,
+                onRemoveParentalRule = onRemoveParentalRule,
+                onEditRecreation =
+                    if (onUpdateRecreation != null) {
+                        { editingRecreation = true }
+                    } else {
+                        null
+                    },
             ) { section ->
                 expanded = if (section in expanded) expanded - section else expanded + section
             }
@@ -183,6 +213,38 @@ internal fun ProfileDetailsScreen(
             onDismiss = { pickerKind = null },
         )
     }
+    val activeParentalPicker = parentalPickerKind
+    if (activeParentalPicker != null && configuration != null && onAddParentalRule != null) {
+        val selectedIds =
+            when (activeParentalPicker) {
+                ParentalCatalogKind.SERVICES -> configuration.parentalServices.orEmpty()
+                ParentalCatalogKind.CATEGORIES -> configuration.parentalCategories.orEmpty()
+            }.map { it.id }.toSet()
+        val catalog = if (activeParentalPicker == ParentalCatalogKind.SERVICES) servicesCatalog else categoriesCatalog
+        ParentalCatalogPickerDialog(
+            kind = activeParentalPicker,
+            state = catalog,
+            selectedIds = selectedIds,
+            busy = isBusy,
+            onRetry = { onLoadParentalCatalog?.invoke(activeParentalPicker) },
+            onAdd = { entryId ->
+                parentalPickerKind = null
+                onAddParentalRule(activeParentalPicker, entryId)
+            },
+            onDismiss = { parentalPickerKind = null },
+        )
+    }
+    if (editingRecreation && configuration != null && onUpdateRecreation != null) {
+        RecreationScheduleDialog(
+            initial = configuration.recreation,
+            busy = isBusy,
+            onConfirm = { schedule ->
+                editingRecreation = false
+                onUpdateRecreation(schedule)
+            },
+            onDismiss = { editingRecreation = false },
+        )
+    }
 }
 
 private fun LazyListScope.configurationSections(
@@ -192,10 +254,17 @@ private fun LazyListScope.configurationSections(
     isBusy: Boolean,
     blocklistCatalog: CatalogState,
     nativeCatalog: CatalogState,
+    servicesCatalog: CatalogState,
+    categoriesCatalog: CatalogState,
     onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)?,
     onTogglePrivacy: ((ProfileSetting, Boolean) -> Unit)?,
+    onToggleParental: ((ProfileSetting, Boolean) -> Unit)?,
     onOpenPicker: (PrivacyCatalogKind) -> Unit,
     onRemovePrivacyItem: ((PrivacyCatalogKind, String) -> Unit)?,
+    onOpenParentalPicker: (ParentalCatalogKind) -> Unit,
+    onUpdateParentalRule: ((ParentalCatalogKind, String, Boolean, Boolean) -> Unit)?,
+    onRemoveParentalRule: ((ParentalCatalogKind, String) -> Unit)?,
+    onEditRecreation: (() -> Unit)?,
     onToggle: (Int) -> Unit,
 ) {
     ProfileGroup.entries.forEach { group ->
@@ -218,6 +287,7 @@ private fun LazyListScope.configurationSections(
                         when (group) {
                             ProfileGroup.SECURITY -> onToggleSecurity
                             ProfileGroup.PRIVACY -> onTogglePrivacy
+                            ProfileGroup.PARENTAL -> onToggleParental
                             else -> null
                         }
                     if (profileRole.canEditConfiguration() && current != null && toggle != null) {
@@ -259,9 +329,43 @@ private fun LazyListScope.configurationSections(
                         )
                     }
                     ProfileGroup.PARENTAL -> {
-                        rules(R.string.config_services, config.parentalServices, showRecreation = true)
-                        rules(R.string.config_categories, config.parentalCategories, showRecreation = true)
+                        val canEdit = profileRole.canEditConfiguration()
+                        parentalRulesSection(
+                            title = R.string.config_services,
+                            addLabel = R.string.config_parental_add_service,
+                            kind = ParentalCatalogKind.SERVICES,
+                            rules = config.parentalServices,
+                            catalog = servicesCatalog,
+                            editable = canEdit && onUpdateParentalRule != null && onRemoveParentalRule != null,
+                            isBusy = isBusy,
+                            onOpenPicker = onOpenParentalPicker,
+                            onUpdateRule = onUpdateParentalRule,
+                            onRemoveRule = onRemoveParentalRule,
+                        )
+                        parentalRulesSection(
+                            title = R.string.config_categories,
+                            addLabel = R.string.config_parental_add_category,
+                            kind = ParentalCatalogKind.CATEGORIES,
+                            rules = config.parentalCategories,
+                            catalog = categoriesCatalog,
+                            editable = canEdit && onUpdateParentalRule != null && onRemoveParentalRule != null,
+                            isBusy = isBusy,
+                            onOpenPicker = onOpenParentalPicker,
+                            onUpdateRule = onUpdateParentalRule,
+                            onRemoveRule = onRemoveParentalRule,
+                        )
                         recreation(config)
+                        if (canEdit && onEditRecreation != null) {
+                            item {
+                                TextButton(
+                                    onClick = onEditRecreation,
+                                    enabled = !isBusy,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                ) {
+                                    Text(stringResource(R.string.config_recreation_edit))
+                                }
+                            }
+                        }
                     }
                     ProfileGroup.SETTINGS -> {
                         item {
