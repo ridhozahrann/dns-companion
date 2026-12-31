@@ -1,0 +1,13 @@
+DNS Companion is an independent, open-source, privacy-first Android manager for NextDNS. It is not affiliated with NextDNS.
+
+Key features:
+- Multi-account support with Android Keystore AES-GCM encrypted API keys and isolated profile switching.
+- Full profile lifecycle management (create, rename, delete, leave) respecting owner, editor, and viewer roles.
+- Complete supported configuration: Security, Privacy & dynamic catalogs, Parental controls & recreation schedules, Allowlist/Denylist with Punycode & diff preview, DNS rewrites with conflict detection, and Settings (logging, drop options, retention, storage region, performance, block page, BAV, Web3, CSAM).
+- Local Keystore-encrypted snapshots, redacted JSON backup/restore with SHA-256 verification, read-only profile comparison, versioned preset import/export, and account-scoped bulk editing.
+- Query analytics, paginated logs, bounded in-memory live SSE stream, unauthenticated CSV export, irreversible clear confirmation, owner-only sharing, and Android Private DNS setup guidance.
+
+Privacy & security:
+- GPL-3.0-only free and open-source software.
+- No VPN, no DNS interception, no custom backend, no ads, no analytics, and no telemetry.
+- Connects directly to the official NextDNS HTTPS API using your own API key stored locally on your device.

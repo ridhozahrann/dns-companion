@@ -3,7 +3,9 @@
 package org.dnscompanion.app
 
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.dnscompanion.app.accounts.domain.AccountId
 import org.dnscompanion.app.accounts.domain.AccountRef
@@ -471,5 +474,39 @@ class WelcomeNavigationTest {
 
         compose.onNodeWithText(compose.activity.getString(R.string.sharing_owner_only)).assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.sharing_invite)).assertDoesNotExist()
+    }
+
+    @Test
+    fun darkThemeWithLargeFontRendersProfileDetailsAndSetup() {
+        val scope = ProfileScope(AccountId("synthetic-a11y"), ProfileId("a11y-1"))
+        val configuration =
+            ProfileConfiguration(
+                scope = scope,
+                name = "Large Font Fixture",
+                availableGroups = setOf(ProfileGroup.SECURITY),
+                settings = mapOf(ProfileSetting.THREAT_FEEDS to true),
+            )
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 2.0f)) {
+                    DnsCompanionTheme(darkTheme = true) {
+                        ProfileDetailsScreen(
+                            profile = ProfileRef(scope, "Large Font Fixture", ProfileRole.VIEWER),
+                            accountLabel = "Synthetic account",
+                            state = ProfileDetailsState.Ready(ProfileDetails(configuration, Instant.EPOCH)),
+                            onRefresh = {},
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        compose.onNodeWithText(compose.activity.getString(R.string.open_profile_details)).assertIsDisplayed()
+        compose.onNodeWithText("Large Font Fixture").assertIsDisplayed()
+        val security = compose.activity.getString(R.string.config_security)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(security))
+        compose.onNodeWithText(security).assertIsDisplayed()
     }
 }

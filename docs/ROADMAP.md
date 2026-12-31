@@ -12,7 +12,9 @@ Phase 3 implementation is complete: F11 local Keystore-encrypted snapshots (10 p
 
 Phase 4 implementation is complete: F10 versioned preset manifests (3 clean-room starter references plus SAF JSON import/export, secret scrubbing, retired-field and catalog validation, selective preview/apply) and F15 account-scoped bulk editing with preflight, read-only skipping, cancellation, and per-target outcome reporting.
 
-Phase 5 implementation is complete: F08 analytics (`null` vs `0`, cursor pagination), F09 query logs (omitted privacy fields, bounded in-memory SSE live stream cancelled on dismiss, unauthenticated CSV download without forwarding `X-Api-Key`, irreversible clear confirmation), and F14 owner-only sharing (`GET`/`POST`/`PATCH`/`DELETE /access` with URL-encoded email). All F01–F15 feature families are now implemented and ready for Phase 6 polish and CI verification.
+Phase 5 implementation is complete: F08 analytics (`null` vs `0`, cursor pagination), F09 query logs (omitted privacy fields, bounded in-memory SSE live stream cancelled on dismiss, unauthenticated CSV download without forwarding `X-Api-Key`, irreversible clear confirmation), and F14 owner-only sharing (`GET`/`POST`/`PATCH`/`DELETE /access` with URL-encoded email).
+
+Phase 6 polish is complete: adaptive & monochrome launcher icons (`mipmap-anydpi-v26`), `locales_config.xml`, `config_seconds` plurals lint fix, dark-mode + 200% font scale instrumentation test, and F-Droid `fastlane/metadata/android/en-US` scaffolding. Next: Phase 7 signed release & submission review once GitHub Actions and disposable-account live smoke tests pass.
 
 | Phase | Deliverables | Exit criteria |
 |---|---|---|

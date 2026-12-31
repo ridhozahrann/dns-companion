@@ -112,3 +112,10 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - MockWebServer tests verify analytics `null` vs `0` and pagination cursors, logs with omitted privacy fields and `LiveLogBuffer` capping/preservation, unauthenticated CSV downloads (asserting `X-Api-Key` is `null` on the second MockWebServer), and sharing with URL-encoded email (`user+tag@example.com`).
 - Emulator UI tests verify `ClearLogsDialog` irreversible warning + confirmation and `SharingDialog` owner-only restriction for non-owners.
 - Lightweight `spotlessApply` was run locally to normalize Kotlin formatting across Phases 1–5 without running local compilation, lint, or emulators; full verification runs on GitHub Actions.
+
+## Phase 6 polish checks
+
+- Added `darkThemeWithLargeFontRendersProfileDetailsAndSetup` instrumentation test exercising dark mode and `fontScale = 2.0f` on `ProfileDetailsScreen`.
+- Converted `config_seconds` to `<plurals>` to resolve the pre-existing `PluralsCandidate` lint warning.
+- Added adaptive + monochrome launcher icons, `locales_config.xml`, and `fastlane/metadata/android/en-US` metadata for F-Droid readiness.
+- Full verification runs on GitHub Actions.

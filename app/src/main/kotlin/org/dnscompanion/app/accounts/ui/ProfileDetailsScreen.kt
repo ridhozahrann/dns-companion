@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -543,11 +544,18 @@ private fun LazyListScope.configurationSections(
                     ProfileGroup.SETTINGS -> {
                         val canEdit = profileRole.canEditConfiguration()
                         item {
-                            ValueRow(
-                                stringResource(R.string.config_retention),
-                                config.retentionSeconds?.let { stringResource(R.string.config_seconds, it) }
-                                    ?: stringResource(R.string.configuration_unavailable),
-                            )
+                            val retention = config.retentionSeconds
+                            val retentionText =
+                                if (retention != null) {
+                                    pluralStringResource(
+                                        R.plurals.config_seconds,
+                                        retention.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+                                        retention,
+                                    )
+                                } else {
+                                    stringResource(R.string.configuration_unavailable)
+                                }
+                            ValueRow(stringResource(R.string.config_retention), retentionText)
                             if (canEdit && onOpenRetention != null) {
                                 TextButton(
                                     onClick = onOpenRetention,

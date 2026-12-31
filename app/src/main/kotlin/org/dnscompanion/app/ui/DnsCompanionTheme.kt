@@ -34,8 +34,10 @@ private val darkColors =
     )
 
 @Composable
-fun DnsCompanionTheme(content: @Composable () -> Unit) {
-    val darkTheme = isSystemInDarkTheme()
+fun DnsCompanionTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
     val colors =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
