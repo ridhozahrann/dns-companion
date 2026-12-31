@@ -3,7 +3,9 @@
 All notable changes to DNS Companion are documented in this file.
 This project adheres to Semantic Versioning once the first stable release is tagged.
 
-## [Unreleased] - 0.1.0-dev
+## [Unreleased]
+
+## [0.1.0] - 2026-12-31
 
 ### Added
 - **Phase 0 (Foundation):** Offline-first Android foundation (minSdk 28, targetSdk 37, provisional package `org.dnscompanion.app`), GPL-3.0-only licensing, Material 3 theme, no-backup / no-cleartext rules, and GitHub Actions CI.
