@@ -12,10 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -190,7 +191,12 @@ class ScreenshotGalleryTest {
         val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "screenshots")
         if (!dir.exists() && !dir.mkdirs()) return
         val file = File(dir, filename)
-        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val bitmap =
+            compose
+                .onAllNodes(isRoot())
+                .onLast()
+                .captureToImage()
+                .asAndroidBitmap()
         FileOutputStream(file).use { stream ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
         }

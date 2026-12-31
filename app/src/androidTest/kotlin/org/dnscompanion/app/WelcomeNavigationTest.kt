@@ -216,10 +216,20 @@ class WelcomeNavigationTest {
 
     @Test
     fun opensAndCancelsAddAccountForm() {
-        compose.onNodeWithText(compose.activity.getString(R.string.add_account)).performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.api_key)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText(compose.activity.getString(R.string.cancel)).performScrollTo().performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.welcome_heading)).assertIsDisplayed()
+        val addAccount = compose.activity.getString(R.string.add_account)
+        val apiKey = compose.activity.getString(R.string.api_key)
+        val cancel = compose.activity.getString(R.string.cancel)
+        val welcome = compose.activity.getString(R.string.welcome_heading)
+        compose.onNodeWithText(addAccount).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(apiKey).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(apiKey).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(cancel).performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText(welcome).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(welcome).performScrollTo().assertIsDisplayed()
     }
 
     @Test

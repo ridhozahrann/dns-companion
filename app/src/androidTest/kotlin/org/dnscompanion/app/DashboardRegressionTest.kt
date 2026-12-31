@@ -76,7 +76,7 @@ class DashboardRegressionTest {
             }
 
             compose.onNodeWithTag("tab-home").assertIsDisplayed().assertIsSelected()
-            compose.onNodeWithText(label(R.string.welcome_heading)).assertIsDisplayed()
+            compose.onNodeWithText(label(R.string.welcome_heading)).performScrollTo().assertIsDisplayed()
             val manageProfiles = label(R.string.dashboard_manage_profiles)
             for (tab in listOf("config", "analytics", "logs", "more")) {
                 openTab(tab)
