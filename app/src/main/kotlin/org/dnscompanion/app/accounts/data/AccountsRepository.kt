@@ -37,6 +37,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationScheduleValidator
 import org.dnscompanion.app.accounts.domain.RewriteEditOutcome
@@ -194,6 +195,11 @@ internal interface ProfilesApi {
         credential: AccountCredential,
         location: String,
     )
+
+    suspend fun getProfileSetup(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): ProfileSetupInfo
 
     suspend fun createProfile(
         credential: AccountCredential,
@@ -624,6 +630,18 @@ internal class AccountsRepository(
             write = { credential -> api.updateLogLocation(scope, credential, normalized) },
             verify = { configuration -> configuration.logLocation == normalized },
         )
+    }
+
+    override suspend fun readSetup(scope: ProfileScope): ProfileSetupInfo {
+        val credential =
+            withContext(io) {
+                checkActiveScope(scope)
+                AccountCredential(scope.accountId, store.key(scope.accountId))
+            }
+        val info = api.getProfileSetup(scope, credential)
+        val fetchedAt = clock.instant()
+        withContext(io) { checkActiveScope(scope) }
+        return info.copy(fetchedAt = fetchedAt)
     }
 
     private fun catalogSelection(

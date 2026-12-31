@@ -37,6 +37,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import java.io.IOException
 import java.time.Clock
@@ -457,6 +458,14 @@ internal class NextDnsProfilesClient(
         val payload = buildJsonObject { put("location", location) }.toString()
         val body = SingleAttemptBody(payload.toRequestBody("application/json".toMediaType()))
         exchange(endpoint, credential, scope, "PATCH", body, acceptNoContent = true) { Unit }
+    }
+
+    override suspend fun getProfileSetup(
+        scope: ProfileScope,
+        credential: AccountCredential,
+    ): ProfileSetupInfo {
+        val endpoint = profileUrl(scope, credential).newBuilder().addPathSegment("setup").build()
+        return exchange(endpoint, credential, scope) { data -> readSetupInfo(requireData(data), scope) }
     }
 
     override suspend fun createProfile(

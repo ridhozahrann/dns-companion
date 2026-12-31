@@ -44,11 +44,14 @@ import org.dnscompanion.app.accounts.ui.AccountsViewModel
 import org.dnscompanion.app.accounts.ui.CatalogState
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
+import org.dnscompanion.app.accounts.ui.ProfileSetupScreen
+import org.dnscompanion.app.accounts.ui.ProfileSetupState
 import org.dnscompanion.app.accounts.ui.SettingUpdateOutcome
 
 private const val WELCOME = "welcome"
 private const val ABOUT = "about"
 private const val PROFILE_DETAILS = "profile-details"
+private const val PROFILE_SETUP = "profile-setup"
 
 @Composable
 fun DnsCompanionApp(accounts: AccountsViewModel) {
@@ -66,6 +69,7 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                     actions = accounts,
                     onAbout = { navController.navigate(ABOUT) { launchSingleTop = true } },
                     onOpenDetails = { navController.navigate(PROFILE_DETAILS) { launchSingleTop = true } },
+                    onOpenSetup = { navController.navigate(PROFILE_SETUP) { launchSingleTop = true } },
                 )
             }
             composable(PROFILE_DETAILS) {
@@ -237,6 +241,27 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                                 },
                             ),
                         )
+                        TextButton(onClick = { navController.popBackStack() }) { Text(stringResource(R.string.navigate_back)) }
+                    }
+                }
+            }
+            composable(PROFILE_SETUP) {
+                val state by accounts.state.collectAsStateWithLifecycle()
+                val profile = state.selectedProfile
+                val account = state.workspace?.activeAccount
+                if (profile != null && account != null) {
+                    var refresh by remember(profile.scope) { mutableIntStateOf(0) }
+                    val setup =
+                        key(profile.scope, refresh) {
+                            val updates = remember { accounts.profileSetup(profile.scope) }
+                            updates.collectAsStateWithLifecycle(initialValue = ProfileSetupState.Loading).value
+                        }
+                    key(profile.scope) {
+                        ProfileSetupScreen(profile, account.label, setup, { refresh++ }) { navController.popBackStack() }
+                    }
+                } else {
+                    InformationScreen(R.string.setup_heading) {
+                        Text(stringResource(R.string.error_profile_unavailable))
                         TextButton(onClick = { navController.popBackStack() }) { Text(stringResource(R.string.navigate_back)) }
                     }
                 }

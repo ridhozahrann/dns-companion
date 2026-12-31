@@ -11,6 +11,8 @@ From the active selection, **Profile details** opens a read-only screen with acc
 
 **Remove account** sits inside the Accounts section, separate from remote profile actions, and asks for explicit confirmation. It states that only the saved API key and local profile selection are removed from the device, leaving the NextDNS account and profiles unchanged.
 
+From the active profile, **Private DNS setup** opens the manual Android Private DNS guidance screen with the `<profileId>.dns.nextdns.io` hostname, copy action, resolver addresses, Android Settings shortcut, and clear disclosure that OS connection state cannot be verified from the API alone.
+
 | Bottom tab | Main content | Secondary routes |
 |---|---|---|
 | Home | Selected profile, role, refresh timestamp, query overview if available, setup and configuration shortcuts | profile switch/account management, details |

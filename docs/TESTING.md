@@ -86,3 +86,10 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 - Host tests cover `RecreationScheduleValidator` (IANA zones, half-hour intervals, `24:00:00` midnight end, empty schedule, invalid timezone/minutes/order), `PATCH /profiles/{profile}/parentalControl`, dynamic catalog discovery, `POST`/`PATCH` (both booleans)/`DELETE` for parental rules, full recreation schedule replacement and clearing verification, and viewer write prevention.
 - An emulator UI test checks that `RecreationScheduleDialog` shows the clearing warning when `times` is empty and requires explicit confirmation.
 - Local Gradle execution was skipped for F04 per user preference; verification is pending the GitHub Actions run at the end of Phase 2.
+
+## Phase 2 domain lists, rewrites, settings, and setup checks (F05–F07, F13)
+
+- Unit tests cover `DomainNormalizer` (Punycode, bare TLD, wildcard/dot rejection, bulk parse, diff), `RewriteValidator` (IPv4/IPv6/CNAME, duplicates, CNAME+address conflict, edit exclusion), MockWebServer contracts for domain CRUD/`PUT`, rewrite `POST`/`DELETE`, settings sub-paths (`logs`, `logs/drop`, `performance`, `settings`), and `GET /setup` token stripping.
+- Repository tests verify domain replacement, partial failure on non-atomic rewrite edit when `DELETE` fails after `POST`, and retention/location validation.
+- Emulator UI tests verify `ReplaceDomainListDialog` clear warning, `RewriteDialog` non-atomic edit disclosure, `LogLocationDialog` history-loss warning, and `ProfileSetupScreen` hostname + manual disclaimer.
+- Local Gradle execution was skipped per user preference; full CI compilation, formatting (`spotlessCheck`), lint, JVM tests, and Android 15 emulator tests are triggered by pushing Phase 2 to GitHub Actions.

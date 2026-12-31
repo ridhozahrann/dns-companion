@@ -229,6 +229,8 @@ interface AccountRepository {
         location: String,
     ): SettingUpdateResult
 
+    suspend fun readSetup(scope: ProfileScope): ProfileSetupInfo
+
     suspend fun prepareProfileEdit(edit: ProfileEdit): ProfileEditReview
 
     suspend fun applyProfileEdit(review: ProfileEditReview): ProfileEditResult

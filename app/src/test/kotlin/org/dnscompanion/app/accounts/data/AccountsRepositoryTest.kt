@@ -24,6 +24,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationWindow
 import org.junit.Assert.assertEquals
@@ -637,6 +638,15 @@ class AccountsRepositoryTest {
             this.logLocation = location
             written("settings-location")
         }
+
+        override suspend fun getProfileSetup(
+            scope: ProfileScope,
+            credential: AccountCredential,
+        ): ProfileSetupInfo =
+            ProfileSetupInfo(
+                scope = scope,
+                privateDnsHostname = "${scope.profileId.value}.dns.nextdns.io",
+            )
 
         override suspend fun createProfile(
             credential: AccountCredential,

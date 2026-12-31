@@ -284,6 +284,25 @@ class NextDnsProfilesClientTest {
         }
 
     @Test
+    fun readsSetupResolversAndDropsLinkedIpUpdateToken() =
+        runTest {
+            val scope = ProfileScope(second.accountId, ProfileId("abc123"))
+            val secretToken = "synthetic-update-token-must-be-dropped"
+            enqueue(
+                """{"data":{"ipv4":["45.90.28.0"],"ipv6":["2a07:a8c0::"],"dnscrypt":"sdns://fixture",""" +
+                    """"linkedIp":{"servers":["45.90.28.0"],"ddns":"home.example","updateToken":"$secretToken"}}}""",
+            )
+            val info = client.getProfileSetup(scope, second)
+            assertEquals("abc123.dns.nextdns.io", info.privateDnsHostname)
+            assertEquals(listOf("45.90.28.0"), info.ipv4)
+            assertEquals(listOf("2a07:a8c0::"), info.ipv6)
+            assertEquals("sdns://fixture", info.dnscrypt)
+            assertEquals("home.example", info.linkedIpDdns)
+            assertFalse(info.toString().contains(secretToken))
+            assertEquals("/profiles/abc123/setup", server.takeRequest().path)
+        }
+
+    @Test
     fun readsEncodedProfileWithTheMatchingKeyAndOnlyMapsSupportedData() =
         runTest {
             val scope = ProfileScope(second.accountId, ProfileId("office/a?b"))

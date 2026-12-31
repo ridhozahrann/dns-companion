@@ -20,6 +20,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRewrite
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationWindow
 import java.time.DayOfWeek
@@ -128,6 +129,23 @@ internal fun readCatalogEntries(data: JsonElement): List<CatalogEntry> {
             description = dto.description?.takeIf { it.isNotBlank() },
         )
     }
+}
+
+internal fun readSetupInfo(
+    data: JsonElement,
+    scope: ProfileScope,
+): ProfileSetupInfo {
+    val dto = apiJson.decodeFromJsonElement<ProfileSetupDto>(data)
+    // Explicitly ignore linkedIp.updateToken and any other token fields.
+    return ProfileSetupInfo(
+        scope = scope,
+        privateDnsHostname = "${scope.profileId.value}.dns.nextdns.io",
+        ipv4 = dto.ipv4.orEmpty(),
+        ipv6 = dto.ipv6.orEmpty(),
+        dnscrypt = dto.dnscrypt?.takeIf { it.isNotBlank() },
+        linkedIpServers = dto.linkedIp?.servers.orEmpty(),
+        linkedIpDdns = dto.linkedIp?.ddns?.takeIf { it.isNotBlank() },
+    )
 }
 
 internal fun readConfiguration(
@@ -260,6 +278,20 @@ private data class CatalogEntryDto(
     val id: String,
     val name: String? = null,
     val description: String? = null,
+)
+
+@Serializable
+private data class ProfileSetupDto(
+    val ipv4: List<String>? = null,
+    val ipv6: List<String>? = null,
+    val dnscrypt: String? = null,
+    val linkedIp: LinkedIpDto? = null,
+)
+
+@Serializable
+private data class LinkedIpDto(
+    val servers: List<String>? = null,
+    val ddns: String? = null,
 )
 
 @Serializable

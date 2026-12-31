@@ -41,6 +41,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RewriteEditOutcome
 import org.dnscompanion.app.accounts.domain.SettingUpdateResult
@@ -556,6 +557,10 @@ class AccountsViewModelTest {
             scope: ProfileScope,
             location: String,
         ): SettingUpdateResult {
+            error("Not exercised")
+        }
+
+        override suspend fun readSetup(scope: ProfileScope): ProfileSetupInfo {
             error("Not exercised")
         }
 

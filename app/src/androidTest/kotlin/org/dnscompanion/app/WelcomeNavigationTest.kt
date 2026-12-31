@@ -33,6 +33,7 @@ import org.dnscompanion.app.accounts.domain.ProfileRole
 import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileScope
 import org.dnscompanion.app.accounts.domain.ProfileSetting
+import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.ui.CatalogState
 import org.dnscompanion.app.accounts.ui.LogLocationDialog
@@ -40,6 +41,8 @@ import org.dnscompanion.app.accounts.ui.ProfileActionDialog
 import org.dnscompanion.app.accounts.ui.ProfileDetailsScreen
 import org.dnscompanion.app.accounts.ui.ProfileDetailsState
 import org.dnscompanion.app.accounts.ui.ProfileDialog
+import org.dnscompanion.app.accounts.ui.ProfileSetupScreen
+import org.dnscompanion.app.accounts.ui.ProfileSetupState
 import org.dnscompanion.app.accounts.ui.RecreationScheduleDialog
 import org.dnscompanion.app.accounts.ui.RemoveAccountDialog
 import org.dnscompanion.app.accounts.ui.ReplaceDomainListDialog
@@ -330,5 +333,32 @@ class WelcomeNavigationTest {
         compose.onNodeWithText(compose.activity.getString(R.string.config_location_ch)).performScrollTo().performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.config_location_confirm)).performClick()
         compose.runOnIdle { assertEquals(listOf("ch"), selected) }
+    }
+
+    @Test
+    fun profileSetupScreenDisplaysPrivateDnsHostnameAndManualDisclaimer() {
+        val scope = ProfileScope(AccountId("synthetic-account"), ProfileId("abc123"))
+        val info =
+            ProfileSetupInfo(
+                scope = scope,
+                privateDnsHostname = "abc123.dns.nextdns.io",
+                ipv4 = listOf("45.90.28.0"),
+            )
+        compose.activityRule.scenario.onActivity { activity ->
+            activity.setContent {
+                DnsCompanionTheme {
+                    ProfileSetupScreen(
+                        profile = ProfileRef(scope, "Setup fixture", ProfileRole.OWNER),
+                        accountLabel = "Synthetic account",
+                        state = ProfileSetupState.Ready(info),
+                        onRefresh = {},
+                        onBack = {},
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("abc123.dns.nextdns.io").assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.setup_manual_disclaimer)).assertIsDisplayed()
     }
 }

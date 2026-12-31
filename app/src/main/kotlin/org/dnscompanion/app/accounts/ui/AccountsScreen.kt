@@ -64,6 +64,7 @@ fun AccountsScreen(
     actions: AccountsViewModel,
     onAbout: () -> Unit,
     onOpenDetails: () -> Unit,
+    onOpenSetup: () -> Unit = {},
 ) {
     if (state.adding) {
         BackHandler { actions.cancelAdding() }
@@ -146,6 +147,9 @@ fun AccountsScreen(
                 if (state.selectedProfile != null) {
                     Button(onClick = onOpenDetails, enabled = !state.busy) {
                         Text(stringResource(R.string.open_profile_details))
+                    }
+                    TextButton(onClick = onOpenSetup, enabled = !state.busy) {
+                        Text(stringResource(R.string.setup_open_action))
                     }
                     ProfileEditActions(state.selectedProfile?.role, state.busy, actions::openProfileAction)
                 }

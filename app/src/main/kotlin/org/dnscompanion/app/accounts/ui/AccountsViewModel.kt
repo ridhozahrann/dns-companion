@@ -21,6 +21,7 @@ import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.ConnectAccount
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.GetActiveProfileDetails
+import org.dnscompanion.app.accounts.domain.GetProfileSetup
 import org.dnscompanion.app.accounts.domain.ManageDnsRewrites
 import org.dnscompanion.app.accounts.domain.ManageDomainLists
 import org.dnscompanion.app.accounts.domain.ManageParentalCatalog
@@ -125,6 +126,7 @@ class AccountsViewModel(
 ) : ViewModel() {
     private val connectAccount = ConnectAccount(repository)
     private val getActiveProfileDetails = GetActiveProfileDetails(repository)
+    private val getProfileSetup = GetProfileSetup(repository)
     private val updateSecuritySetting = UpdateSecuritySetting(repository)
     private val updatePrivacySetting = UpdatePrivacySetting(repository)
     private val managePrivacyCatalog = ManagePrivacyCatalog(repository)
@@ -148,6 +150,18 @@ class AccountsViewModel(
                 emit(ProfileDetailsState.Ready(details))
             } catch (failure: AccountFailure) {
                 emit(ProfileDetailsState.Failed(failure.error))
+            }
+        }
+
+    internal fun profileSetup(scope: ProfileScope) =
+        flow {
+            try {
+                requireSelectedProfile(scope)
+                val info = getProfileSetup(scope)
+                requireSelectedProfile(scope)
+                emit(ProfileSetupState.Ready(info))
+            } catch (failure: AccountFailure) {
+                emit(ProfileSetupState.Failed(failure.error))
             }
         }
 
