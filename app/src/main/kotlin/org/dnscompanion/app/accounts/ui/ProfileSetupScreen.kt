@@ -58,6 +58,7 @@ internal fun ProfileSetupScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }

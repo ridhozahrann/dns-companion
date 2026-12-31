@@ -159,13 +159,15 @@ class AccountsRepositoryTest {
 
             val updated = repository.updateSecuritySetting(scope, ProfileSetting.THREAT_FEEDS, true)
             assertTrue(updated.verified)
-            assertEquals(true, updated.details?.configuration?.settings?.get(ProfileSetting.THREAT_FEEDS))
+            val updatedConfig = checkNotNull(updated.details).configuration
+            assertEquals(true, updatedConfig.settings[ProfileSetting.THREAT_FEEDS])
             assertEquals(listOf("security"), api.writes)
 
             api.disconnectAfterWrite = true
             val reconciled = repository.updateSecuritySetting(scope, ProfileSetting.THREAT_FEEDS, false)
             assertTrue(reconciled.verified)
-            assertEquals(false, reconciled.details?.configuration?.settings?.get(ProfileSetting.THREAT_FEEDS))
+            val reconciledConfig = checkNotNull(reconciled.details).configuration
+            assertEquals(false, reconciledConfig.settings[ProfileSetting.THREAT_FEEDS])
             assertEquals(listOf("security", "security"), api.writes)
 
             val rejectedGroup = rejected { repository.updateSecuritySetting(scope, ProfileSetting.LOGGING, true) }
@@ -187,18 +189,21 @@ class AccountsRepositoryTest {
 
             val toggled = repository.updatePrivacySetting(scope, ProfileSetting.DISGUISED_TRACKERS, true)
             assertTrue(toggled.verified)
-            assertEquals(true, toggled.details?.configuration?.settings?.get(ProfileSetting.DISGUISED_TRACKERS))
+            val toggledConfig = checkNotNull(toggled.details).configuration
+            assertEquals(true, toggledConfig.settings[ProfileSetting.DISGUISED_TRACKERS])
 
             api.disconnectAfterWrite = true
             val added = repository.addPrivacyCatalogItem(scope, PrivacyCatalogKind.BLOCKLISTS, "oisd")
             assertTrue(added.verified)
-            assertEquals(listOf("nextdns-recommended", "oisd"), added.details?.configuration?.blocklists)
+            val addedConfig = checkNotNull(added.details).configuration
+            assertEquals(listOf("nextdns-recommended", "oisd"), addedConfig.blocklists)
             assertEquals(listOf("privacy", "catalog-add"), api.writes)
 
             api.disconnectAfterWrite = false
             val removed = repository.removePrivacyCatalogItem(scope, PrivacyCatalogKind.BLOCKLISTS, "oisd")
             assertTrue(removed.verified)
-            assertEquals(listOf("nextdns-recommended"), removed.details?.configuration?.blocklists)
+            val removedConfig = checkNotNull(removed.details).configuration
+            assertEquals(listOf("nextdns-recommended"), removedConfig.blocklists)
             assertEquals(listOf("privacy", "catalog-add", "catalog-remove"), api.writes)
         }
 
