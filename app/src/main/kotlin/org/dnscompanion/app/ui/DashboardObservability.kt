@@ -205,47 +205,47 @@ internal fun AnalyticsTab(
                     }
                 }
             } else {
-                if (result.dimension == AnalyticsDimension.STATUS) {
-                    item {
-                        AnalyticsStatusSummaryCard(result.entries, formatter, percentFormatter)
-                    }
-                }
                 val maxQueries =
                     result.entries
                         .mapNotNull { it.queries }
                         .maxOrNull()
                         ?.coerceAtLeast(1L) ?: 1L
                 item {
-                    DashboardSectionCard {
-                        result.entries.forEachIndexed { index, entry ->
-                            val count =
-                                if (entry.queries != null) {
-                                    formatter.format(entry.queries)
-                                } else {
-                                    stringResource(R.string.analytics_no_data)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (result.dimension == AnalyticsDimension.STATUS) {
+                            AnalyticsStatusSummaryCard(result.entries, formatter, percentFormatter)
+                        }
+                        DashboardSectionCard {
+                            result.entries.forEachIndexed { index, entry ->
+                                val count =
+                                    if (entry.queries != null) {
+                                        formatter.format(entry.queries)
+                                    } else {
+                                        stringResource(R.string.analytics_no_data)
+                                    }
+                                val fraction =
+                                    if (entry.queries != null) {
+                                        (entry.queries.toFloat() / maxQueries.toFloat()).coerceIn(0f, 1f)
+                                    } else {
+                                        0f
+                                    }
+                                val barColor =
+                                    when {
+                                        result.dimension == AnalyticsDimension.STATUS &&
+                                            entry.id.equals("blocked", ignoreCase = true) -> MaterialTheme.colorScheme.error
+                                        result.dimension == AnalyticsDimension.STATUS &&
+                                            entry.id.equals("allowed", ignoreCase = true) -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.tertiary
+                                    }
+                                ProportionBarRow(
+                                    label = entry.label ?: entry.id,
+                                    countText = count,
+                                    fraction = fraction,
+                                    barColor = barColor,
+                                )
+                                if (index < result.entries.lastIndex) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 }
-                            val fraction =
-                                if (entry.queries != null) {
-                                    (entry.queries.toFloat() / maxQueries.toFloat()).coerceIn(0f, 1f)
-                                } else {
-                                    0f
-                                }
-                            val barColor =
-                                when {
-                                    result.dimension == AnalyticsDimension.STATUS &&
-                                        entry.id.equals("blocked", ignoreCase = true) -> MaterialTheme.colorScheme.error
-                                    result.dimension == AnalyticsDimension.STATUS &&
-                                        entry.id.equals("allowed", ignoreCase = true) -> MaterialTheme.colorScheme.primary
-                                    else -> MaterialTheme.colorScheme.tertiary
-                                }
-                            ProportionBarRow(
-                                label = entry.label ?: entry.id,
-                                countText = count,
-                                fraction = fraction,
-                                barColor = barColor,
-                            )
-                            if (index < result.entries.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             }
                         }
                     }
@@ -276,7 +276,6 @@ private fun AnalyticsStatusSummaryCard(
     if (counts.isEmpty()) return
     val total = counts.sum()
     val blocked = entries.firstOrNull { it.id.equals("blocked", ignoreCase = true) }?.queries
-    val allowed = entries.firstOrNull { it.id.equals("allowed", ignoreCase = true) }?.queries
     val noData = stringResource(R.string.analytics_no_data)
     val blockRate =
         if (total > 0L && blocked != null) {
@@ -287,20 +286,10 @@ private fun AnalyticsStatusSummaryCard(
     DashboardSectionCard(contentPadding = 12.dp) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
-                label = stringResource(R.string.analytics_summary_total),
+                label = stringResource(R.string.home_metric_total),
                 value = formatter.format(total),
                 modifier = Modifier.weight(1f),
             )
-            MetricTile(
-                label = stringResource(R.string.analytics_summary_block_rate),
-                value = blockRate,
-                modifier = Modifier.weight(1f),
-                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                labelColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile(
                 label = stringResource(R.string.analytics_summary_blocked),
                 value = if (blocked != null) formatter.format(blocked) else noData,
@@ -310,12 +299,12 @@ private fun AnalyticsStatusSummaryCard(
                 labelColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
             )
             MetricTile(
-                label = stringResource(R.string.analytics_summary_allowed),
-                value = if (allowed != null) formatter.format(allowed) else noData,
+                label = stringResource(R.string.analytics_summary_block_rate),
+                value = blockRate,
                 modifier = Modifier.weight(1f),
-                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                labelColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                labelColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
             )
         }
     }
