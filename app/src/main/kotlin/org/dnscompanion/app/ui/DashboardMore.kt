@@ -2,19 +2,19 @@
 
 package org.dnscompanion.app.ui
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,9 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -60,12 +57,14 @@ import org.dnscompanion.app.accounts.ui.SnapshotsDialog
 
 private enum class MoreTool(
     @get:StringRes val label: Int,
+    @get:StringRes val description: Int,
+    @get:DrawableRes val icon: Int,
 ) {
-    SHARING(R.string.sharing_open),
-    PRESETS(R.string.presets_open),
-    SNAPSHOTS(R.string.snapshots_open),
-    COMPARE(R.string.compare_open),
-    BULK(R.string.bulk_open),
+    SHARING(R.string.sharing_open, R.string.more_desc_sharing, R.drawable.ic_ui_share),
+    PRESETS(R.string.presets_open, R.string.more_desc_presets, R.drawable.ic_ui_presets),
+    SNAPSHOTS(R.string.snapshots_open, R.string.more_desc_snapshots, R.drawable.ic_ui_snapshot),
+    COMPARE(R.string.compare_open, R.string.more_desc_compare, R.drawable.ic_ui_compare),
+    BULK(R.string.bulk_open, R.string.more_desc_bulk, R.drawable.ic_ui_bulk),
 }
 
 @Composable
@@ -81,83 +80,115 @@ internal fun MorePage(
     val profiles = state.activeProfiles?.profiles.orEmpty()
     var selectedTool by remember { mutableStateOf<MoreTool?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        PageTitle(R.string.tab_more)
-        MoreGroup(R.string.dashboard_manage_group)
-        MoreAction(R.string.dashboard_manage_profiles, enabled = !state.busy, onClick = onAccounts)
-        MoreAction(R.string.setup_open_action, enabled = profile != null, onClick = onSetup)
-        HorizontalDivider()
-        MoreGroup(R.string.dashboard_tools_group)
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        PageHeading(R.string.tab_more)
+        GroupLabel(R.string.dashboard_manage_group)
+        DashboardSectionCard(contentPadding = 0.dp) {
+            CategoryRowItem(
+                iconRes = R.drawable.ic_ui_accounts,
+                title = stringResource(R.string.dashboard_manage_profiles),
+                subtitle = stringResource(R.string.more_desc_accounts),
+                enabled = !state.busy,
+                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                onClick = onAccounts,
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
+            CategoryRowItem(
+                iconRes = R.drawable.ic_ui_dns,
+                title = stringResource(R.string.setup_open_action),
+                subtitle = stringResource(R.string.more_desc_setup),
+                enabled = profile != null,
+                iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                iconContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                onClick = onSetup,
+            )
+        }
+        GroupLabel(R.string.dashboard_tools_group)
         if (profile == null) {
             Text(
                 stringResource(R.string.dashboard_tools_profile_required),
-                Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        MoreTool.entries.forEach { tool ->
-            val enabled =
-                when (tool) {
-                    MoreTool.BULK -> profiles.isNotEmpty()
-                    MoreTool.COMPARE -> profile != null && profiles.any { it.scope != profile.scope }
-                    else -> profile != null
+        DashboardSectionCard(contentPadding = 0.dp) {
+            MoreTool.entries.forEachIndexed { index, tool ->
+                val enabled =
+                    when (tool) {
+                        MoreTool.BULK -> profiles.isNotEmpty()
+                        MoreTool.COMPARE -> profile != null && profiles.any { it.scope != profile.scope }
+                        else -> profile != null
+                    }
+                val iconColors =
+                    when (tool) {
+                        MoreTool.SHARING ->
+                            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                        MoreTool.PRESETS ->
+                            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                        MoreTool.SNAPSHOTS ->
+                            MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                        MoreTool.COMPARE ->
+                            MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurface
+                        MoreTool.BULK ->
+                            MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                    }
+                CategoryRowItem(
+                    iconRes = tool.icon,
+                    title = stringResource(tool.label),
+                    subtitle = stringResource(tool.description),
+                    enabled = enabled && !state.busy,
+                    iconContainerColor = iconColors.first,
+                    iconContentColor = iconColors.second,
+                    onClick = { selectedTool = tool },
+                )
+                if (index < MoreTool.entries.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
                 }
-            MoreAction(tool.label, enabled && !state.busy) { selectedTool = tool }
+            }
         }
-        HorizontalDivider()
-        MoreAction(R.string.about_action, onClick = onAbout)
+        GroupLabel(R.string.more_app_group)
+        DashboardSectionCard(contentPadding = 0.dp) {
+            CategoryRowItem(
+                iconRes = R.drawable.ic_ui_info,
+                title = stringResource(R.string.about_action),
+                subtitle = stringResource(R.string.more_desc_about),
+                iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                iconContentColor = MaterialTheme.colorScheme.onSurface,
+                onClick = onAbout,
+            )
+        }
     }
-    selectedTool?.let { tool ->
-        key(tool) {
+    val activeTool = selectedTool
+    if (activeTool != null) {
+        key(activeTool) {
             val close = { selectedTool = null }
-            if (tool == MoreTool.BULK && account != null) {
+            if (activeTool == MoreTool.BULK && account != null) {
                 BulkTool(accounts, account.id, profiles, close)
             } else if (profile != null && account != null) {
-                when (tool) {
+                when (activeTool) {
                     MoreTool.SHARING -> SharingTool(accounts, profile, close)
                     MoreTool.COMPARE -> CompareTool(accounts, profile, profiles.filter { it.scope != profile.scope }, close)
-                    MoreTool.SNAPSHOTS, MoreTool.PRESETS -> ConfigurationTool(accounts, profile, account.label, tool, close)
+                    MoreTool.SNAPSHOTS, MoreTool.PRESETS ->
+                        ConfigurationTool(accounts, profile, account.label, activeTool, close)
                     MoreTool.BULK -> Unit
                 }
             }
         }
     }
-}
-
-@Composable
-private fun PageTitle(
-    @StringRes title: Int,
-) {
-    Column(Modifier.padding(16.dp)) { PageHeading(title) }
-}
-
-@Composable
-private fun MoreGroup(
-    @StringRes title: Int,
-) {
-    Text(
-        stringResource(title),
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-    )
-}
-
-@Composable
-private fun MoreAction(
-    @StringRes title: Int,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    ListItem(
-        headlineContent = {
-            Text(
-                stringResource(title),
-                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-        },
-        modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-    )
 }
 
 @Composable
@@ -197,6 +228,7 @@ private fun ConfigurationToolProgress(
 ) {
     AlertDialog(
         onDismissRequest = onClose,
+        shape = RoundedCornerShape(24.dp),
         title = { Text(stringResource(tool.label)) },
         text = {
             if (error == null) {

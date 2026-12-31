@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -27,6 +29,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
@@ -57,6 +61,11 @@ import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountRef
 import org.dnscompanion.app.accounts.domain.ProfileAction
 import org.dnscompanion.app.accounts.domain.ProfileRole
+import org.dnscompanion.app.ui.BackActionButton
+import org.dnscompanion.app.ui.DashboardSectionCard
+import org.dnscompanion.app.ui.GroupLabel
+import org.dnscompanion.app.ui.StatusPill
+import org.dnscompanion.app.ui.TonalIconBadge
 
 @Composable
 fun AccountsScreen(
@@ -80,100 +89,158 @@ fun AccountsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            TextButton(onClick = onBack, enabled = !state.busy) { Text(stringResource(R.string.navigate_back)) }
+            BackActionButton(onClick = onBack, enabled = !state.busy)
             SectionHeading(if (account == null) R.string.welcome_heading else R.string.accounts_heading)
-            if (account == null) Text(stringResource(R.string.welcome_description), Modifier.padding(top = 8.dp))
+            if (account == null) {
+                Text(
+                    stringResource(R.string.welcome_description),
+                    modifier = Modifier.padding(top = 6.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (workspace == null && state.error != null) {
             item { TextButton(onClick = actions::loadWorkspace) { Text(stringResource(R.string.retry)) } }
         }
         if (workspace != null) {
             item {
-                Button(onClick = actions::startAdding, enabled = !state.busy) {
-                    Text(stringResource(R.string.add_account))
-                }
-            }
-            if (workspace.accounts.isNotEmpty()) {
-                item {
-                    Column(Modifier.selectableGroup()) {
-                        workspace.accounts.forEach { entry ->
-                            ChoiceRow(
-                                title = entry.label,
-                                selected = entry.id == workspace.activeAccountId,
-                                enabled = !state.busy,
-                                onClick = { actions.switchAccount(entry.id) },
-                            )
-                        }
+                DashboardSectionCard {
+                    Button(
+                        onClick = actions::startAdding,
+                        enabled = !state.busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.add_account))
                     }
-                    if (account != null) {
-                        TextButton(
-                            onClick = { actions.requestRemoveAccount(account.id) },
-                            enabled = !state.busy,
-                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        ) {
-                            Text(stringResource(R.string.remove_account))
+                    if (workspace.accounts.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Column(Modifier.selectableGroup()) {
+                            workspace.accounts.forEach { entry ->
+                                ChoiceRow(
+                                    title = entry.label,
+                                    selected = entry.id == workspace.activeAccountId,
+                                    enabled = !state.busy,
+                                    onClick = { actions.switchAccount(entry.id) },
+                                )
+                            }
+                        }
+                        if (account != null) {
+                            TextButton(
+                                onClick = { actions.requestRemoveAccount(account.id) },
+                                enabled = !state.busy,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) {
+                                Text(stringResource(R.string.remove_account))
+                            }
                         }
                     }
                 }
             }
         }
-        state.error?.let { error -> item { AccountErrorText(error) } }
+        state.error?.let { error ->
+            item {
+                DashboardSectionCard(contentPadding = 12.dp) { AccountErrorText(error) }
+            }
+        }
         if (state.accountRemovedNotice) {
             item {
-                Text(
-                    stringResource(R.string.account_removed_notice),
-                    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    Text(
+                        stringResource(R.string.account_removed_notice),
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
         }
-        state.profileNotice?.let { notice -> item { ProfileEditNotice(notice) } }
+        state.profileNotice?.let { notice ->
+            item {
+                DashboardSectionCard(contentPadding = 12.dp) { ProfileEditNotice(notice) }
+            }
+        }
         if (state.loadingProfiles || state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         if (account != null) {
             item {
-                SectionHeading(R.string.profiles_heading)
-                Text(
-                    stringResource(R.string.profiles_account, account.label),
-                    Modifier.padding(top = 4.dp),
-                )
-                TextButton(onClick = actions::refreshProfiles, enabled = !state.busy && !state.loadingProfiles) {
-                    Text(stringResource(R.string.refresh_profiles))
-                }
-                TextButton(
-                    onClick = { actions.openProfileAction(ProfileAction.CREATE) },
-                    enabled = !state.busy && !state.loadingProfiles,
-                ) {
-                    Text(stringResource(R.string.create_profile))
-                }
-                if (state.selectedProfile != null) {
-                    Button(onClick = onOpenDetails, enabled = !state.busy) {
-                        Text(stringResource(R.string.open_profile_details))
+                GroupLabel(R.string.profiles_heading)
+                DashboardSectionCard {
+                    Text(
+                        stringResource(R.string.profiles_account, account.label),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = actions::refreshProfiles,
+                            enabled = !state.busy && !state.loadingProfiles,
+                        ) {
+                            Text(stringResource(R.string.refresh_profiles))
+                        }
+                        FilledTonalButton(
+                            onClick = { actions.openProfileAction(ProfileAction.CREATE) },
+                            enabled = !state.busy && !state.loadingProfiles,
+                        ) {
+                            Text(stringResource(R.string.create_profile))
+                        }
                     }
-                    ProfileEditActions(state.selectedProfile?.role, state.busy, actions::openProfileAction)
+                    if (state.selectedProfile != null) {
+                        Button(
+                            onClick = onOpenDetails,
+                            enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.open_profile_details))
+                        }
+                        ProfileEditActions(state.selectedProfile?.role, state.busy, actions::openProfileAction)
+                    }
                 }
             }
             if (profiles?.isEmpty() == true) {
-                item { Text(stringResource(R.string.empty_profiles)) }
+                item {
+                    DashboardSectionCard {
+                        Text(
+                            stringResource(R.string.empty_profiles),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             } else if (profiles != null) {
                 item {
                     Text(
                         stringResource(
                             if (state.selectedScope == null) R.string.choose_profile else R.string.active_profile_help,
                         ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
                     )
                 }
                 items(profiles, key = { it.scope.accountId.value to it.scope.profileId.value }) { profile ->
-                    ChoiceRow(
-                        title = profile.name ?: stringResource(R.string.unnamed_profile),
-                        details =
-                            stringResource(
-                                R.string.profile_details,
-                                stringResource(profile.role.label()),
-                                profile.scope.profileId.value,
-                            ),
-                        selected = state.selectedScope == profile.scope,
-                        enabled = !state.busy,
-                        onClick = { actions.selectProfile(profile.scope) },
-                    )
+                    DashboardSectionCard(
+                        contentPadding = 4.dp,
+                        containerColor =
+                            if (state.selectedScope == profile.scope) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                    ) {
+                        ChoiceRow(
+                            title = profile.name ?: stringResource(R.string.unnamed_profile),
+                            details =
+                                stringResource(
+                                    R.string.profile_details,
+                                    stringResource(profile.role.label()),
+                                    profile.scope.profileId.value,
+                                ),
+                            badgeText = stringResource(profile.role.label()),
+                            selected = state.selectedScope == profile.scope,
+                            enabled = !state.busy,
+                            onClick = { actions.selectProfile(profile.scope) },
+                        )
+                    }
                 }
             }
         }
@@ -257,56 +324,76 @@ private fun AddAccountForm(
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SectionHeading(R.string.add_account)
-        Text(stringResource(R.string.add_account_description))
-        TextButton(
-            onClick = {
-                browserUnavailable =
-                    try {
-                        uriHandler.openUri("https://my.nextdns.io/account")
-                        false
-                    } catch (_: IllegalArgumentException) {
-                        true
-                    }
-            },
-            enabled = !submitting,
-        ) {
-            Text(stringResource(R.string.open_nextdns_account))
+        DashboardSectionCard(contentPadding = 20.dp) {
+            TonalIconBadge(
+                iconRes = R.drawable.ic_ui_accounts,
+                size = 48.dp,
+                iconSize = 24.dp,
+            )
+            SectionHeading(R.string.add_account)
+            Text(
+                stringResource(R.string.add_account_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(
+                onClick = {
+                    browserUnavailable =
+                        try {
+                            uriHandler.openUri("https://my.nextdns.io/account")
+                            false
+                        } catch (_: IllegalArgumentException) {
+                            true
+                        }
+                },
+                enabled = !submitting,
+            ) {
+                Text(stringResource(R.string.open_nextdns_account))
+            }
+            if (browserUnavailable) Text(stringResource(R.string.error_browser_unavailable))
+            OutlinedTextField(
+                value = label,
+                onValueChange = { label = it },
+                label = { Text(stringResource(R.string.account_label)) },
+                singleLine = true,
+                enabled = !submitting,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedSecureTextField(
+                state = apiKey,
+                label = { Text(stringResource(R.string.api_key)) },
+                textObfuscationMode = TextObfuscationMode.Hidden,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                enabled = !submitting,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            error?.let { AccountErrorText(it) }
+            if (submitting) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(stringResource(R.string.validating_account))
+            }
+            Button(
+                onClick = {
+                    focusManager.clearFocus()
+                    val enteredKey = apiKey.text.toString()
+                    apiKey.clearText()
+                    onSubmit(label, enteredKey)
+                },
+                enabled = !submitting && label.isNotBlank() && apiKey.text.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.connect_account))
+            }
+            TextButton(
+                onClick = onCancel,
+                enabled = !submitting,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
         }
-        if (browserUnavailable) Text(stringResource(R.string.error_browser_unavailable))
-        OutlinedTextField(
-            value = label,
-            onValueChange = { label = it },
-            label = { Text(stringResource(R.string.account_label)) },
-            singleLine = true,
-            enabled = !submitting,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedSecureTextField(
-            state = apiKey,
-            label = { Text(stringResource(R.string.api_key)) },
-            textObfuscationMode = TextObfuscationMode.Hidden,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            enabled = !submitting,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        error?.let { AccountErrorText(it) }
-        if (submitting) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(stringResource(R.string.validating_account))
-        }
-        Button(
-            onClick = {
-                focusManager.clearFocus()
-                val enteredKey = apiKey.text.toString()
-                apiKey.clearText()
-                onSubmit(label, enteredKey)
-            },
-            enabled = !submitting && label.isNotBlank() && apiKey.text.isNotBlank(),
-        ) {
-            Text(stringResource(R.string.connect_account))
-        }
-        TextButton(onClick = onCancel, enabled = !submitting) { Text(stringResource(R.string.cancel)) }
     }
 }
 
@@ -317,21 +404,35 @@ private fun ChoiceRow(
     enabled: Boolean,
     onClick: () -> Unit,
     details: String? = null,
+    badgeText: String? = null,
 ) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp)
+                .heightIn(min = 52.dp)
                 .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 8.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null, enabled = enabled)
-        Column {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            details?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (details != null) {
+                Text(
+                    details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (badgeText != null) {
+                StatusPill(
+                    text = badgeText,
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+            }
         }
     }
 }

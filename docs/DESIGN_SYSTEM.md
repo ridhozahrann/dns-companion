@@ -1,6 +1,23 @@
 # Design system
 
-Hybrid Material 3 Expressive + minimalist technical dashboard. Original visual identity, not a clone of My NextDNS. Use Compose Material components and dynamic color on supported Android versions, with light/dark fallback palettes. Proposed colors pending visual review: light primary #315D9B, onPrimary #FFFFFF, background #F9F9FC, surface #FFFFFF, text #191C20; dark primary #ADC6FF, onPrimary #002E69, background #111318, surface #1B1F25, text #E2E3E8. Use semantic Material color roles for remaining states; verify WCAG contrast, dynamic color and high contrast.
+Hybrid Material 3 Expressive + Proton/Bitwarden header/security + AdGuard/Digital Wellbeing dashboard aesthetic. Original visual identity, not a clone of My NextDNS. Uses Jetpack Compose Material 3 components and Dynamic Color on Android 12+ (`Build.VERSION.SDK_INT >= S`), with cohesive light/dark fallback palettes in `DnsCompanionTheme.kt`.
 
-Typography: system sans via Material typescale, title 20–24sp, body 14–16sp, captions 12–14sp only secondary, tabular figures where available. 4dp base, 8/12/16/24/32 spacing, 16dp screen margins, 12–20dp corners, 48dp minimum targets. Avoid excessive nested cards, gradients, gratuitous labels, badges and generated imagery. Icons from licensed open assets; content descriptions only where meaningful.
-Components: top app bar/profile switcher, bottom nav, settings section, switch row, searchable lists, status chip with text, metric chart+summary, diff row (before/after), destructive review, skeleton/empty/error, progress and result sheet. Motion modest, honor system animation preferences. Do not imply blocked domains are malicious without evidence. Success/error use icon + text, not color alone. Charts: meaningful labels, time window, units and accessible data equivalent. Test dark/light, landscape, compact and large fonts.
+## Color palette (fallback when Dynamic Color is unavailable)
+- **Light:** primary `#285EA8`, primaryContainer `#D7E3FA`, secondary `#4F6078`, secondaryContainer `#D8E3F4`, tertiary `#1F6B5D`, tertiaryContainer `#BCEEE2`, error `#BA1A1A`, errorContainer `#FFDAD6`, background `#F6F8FC`, surfaceContainerLow `#FFFFFF`, surfaceContainer `#EEF2F8`, surfaceContainerHigh `#E6ECF4`, outlineVariant `#C4CAD5`.
+- **Dark:** primary `#A8C7FA`, primaryContainer `#1B457E`, secondary `#B7C7DF`, secondaryContainer `#37485F`, tertiary `#8CD5C4`, tertiaryContainer `#005144`, error `#FFB4AB`, errorContainer `#8C1D18`, background `#101318`, surfaceContainerLow `#171B22`, surfaceContainer `#1C212A`, surfaceContainerHigh `#242A34`, outlineVariant `#3C434F`.
+
+## Typography & spacing
+System sans via custom `DnsTypography` scale (`headlineMedium` 28sp down to `labelSmall` 11sp). KPI tiles, counts, and timestamps apply tabular numerals via `TextStyle.tabular()` (`fontFeatureSettings = "tnum"`). Endpoints use `FontFamily.Monospace`. 4dp base spacing, 16dp screen margins, 16–20dp rounded cards, 48dp minimum interactive targets.
+
+## Shared components (`DesignComponents.kt`)
+- `DashboardSectionCard`: Rounded `20.dp` `surfaceContainerLow` card with subtle hairline `outlineVariant` border (optional `onClick`).
+- `TonalIconBadge`: Circular tonal container holding decorative 24dp Material-style stroke vector drawables (`ic_ui_*.xml`).
+- `StatusPill`: Rounded capsule combining icon + text (never color alone) for roles and log statuses.
+- `ProfileHeaderCard`: Compact profile banner showing active profile name, account label, role badge, optional profile ID, and `Accounts & profiles` switcher button.
+- `MetricTile`: KPI card with tabular figures for 24h overview and Analytics status summary.
+- `ProportionBarRow`: Digital Wellbeing-inspired horizontal proportion bar paired with label and tabular count.
+- `CategoryRowItem`: 60dp+ navigation row with `TonalIconBadge`, title, concise subtitle, and trailing chevron.
+- `BackActionButton`, `GroupLabel`, and `EmptyProfilePromptCard`.
+
+## Motion, icons & accessibility
+Subtle `fadeIn(150ms)` / `fadeOut(120ms)` tab transitions in `NavHost`. Original stroke-based XML vector drawables under `app/src/main/res/drawable/ic_ui_*.xml`. Statuses use icon + text, never color alone. Never fabricate `0` for missing analytics data. Dark mode, landscape, TalkBack headings/live regions, and 200% font scale are covered by instrumentation tests.

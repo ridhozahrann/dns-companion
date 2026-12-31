@@ -2,11 +2,13 @@
 
 package org.dnscompanion.app.accounts.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -28,17 +30,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
@@ -54,6 +54,10 @@ import org.dnscompanion.app.accounts.domain.ProfileRule
 import org.dnscompanion.app.accounts.domain.ProfileSetting
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.canEditConfiguration
+import org.dnscompanion.app.ui.BackActionButton
+import org.dnscompanion.app.ui.CategoryRowItem
+import org.dnscompanion.app.ui.DashboardSectionCard
+import org.dnscompanion.app.ui.ProfileHeaderCard
 import java.text.DateFormat
 import java.time.format.TextStyle
 import java.util.Date
@@ -97,7 +101,7 @@ internal fun ProfileDetailsScreen(
     onUpdateRetention: ((Long) -> Unit)? = null,
     onUpdateLogLocation: ((String) -> Unit)? = null,
 ) {
-    var expanded by remember { mutableStateOf(emptySet<Int>()) }
+    var activeCategory by remember(profile.scope) { mutableStateOf<Int?>(null) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
     var parentalPickerKind by remember { mutableStateOf<ParentalCatalogKind?>(null) }
     var editingRecreation by remember { mutableStateOf(false) }
@@ -112,62 +116,76 @@ internal fun ProfileDetailsScreen(
     val isBusy = pendingSetting != null || busyAction
     val ready = state as? ProfileDetailsState.Ready
     val configuration = ready?.details?.configuration
+    val displayProfile =
+        if (configuration != null && configuration.name != profile.name) {
+            profile.copy(name = configuration.name)
+        } else {
+            profile
+        }
+    val selectedCategory = if (configuration != null) activeCategory else null
+
+    BackHandler(enabled = selectedCategory != null) { activeCategory = null }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 8.dp),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (onBack != null) {
-                    TextButton(onClick = onBack) { Text(stringResource(R.string.navigate_back)) }
-                }
-                Text(
-                    stringResource(headingRes),
-                    modifier = Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                Text(
-                    (if (configuration == null) profile.name else configuration.name)
-                        ?: stringResource(R.string.unnamed_profile),
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Text(stringResource(R.string.profiles_account, accountLabel))
-                Text(stringResource(R.string.profile_details, stringResource(profile.role.label()), profile.scope.profileId.value))
-                if (onSelectProfile != null) {
-                    TextButton(onClick = onSelectProfile, enabled = !isBusy) {
-                        Text(stringResource(R.string.dashboard_manage_profiles))
+        if (selectedCategory == null) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onBack != null) {
+                        BackActionButton(onClick = onBack)
                     }
-                }
-                if (!profile.role.canEditConfiguration()) {
-                    Text(stringResource(R.string.config_read_only_notice))
-                }
-                if (isBusy) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(
-                        stringResource(R.string.config_setting_saving),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        stringResource(headingRes),
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    ProfileHeaderCard(
+                        profile = displayProfile,
+                        accountLabel = accountLabel,
+                        onSelectProfile = onSelectProfile,
+                        enabled = !isBusy,
+                        showProfileId = true,
                     )
                 }
-                if (settingNotice != null) {
-                    Text(
-                        stringResource(settingNotice),
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-                if (settingError != null) {
-                    AccountErrorText(settingError)
-                }
-                when (state) {
-                    ProfileDetailsState.Loading -> {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            if (!profile.role.canEditConfiguration()) {
+                item {
+                    DashboardSectionCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        contentPadding = 12.dp,
+                    ) {
                         Text(
-                            stringResource(R.string.loading_profile_details),
-                            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            stringResource(R.string.config_read_only_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
+                }
+            }
+            if (isBusy || settingNotice != null || settingError != null) {
+                item {
+                    ConfigurationFeedbackBanner(isBusy, settingNotice, settingError)
+                }
+            }
+            item {
+                when (state) {
+                    ProfileDetailsState.Loading -> {
+                        DashboardSectionCard {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            Text(
+                                stringResource(R.string.loading_profile_details),
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                    }
                     is ProfileDetailsState.Failed -> {
-                        AccountErrorText(state.error)
-                        TextButton(onClick = onRefresh) { Text(stringResource(R.string.retry)) }
+                        DashboardSectionCard {
+                            AccountErrorText(state.error)
+                            TextButton(onClick = onRefresh) { Text(stringResource(R.string.retry)) }
+                        }
                     }
                     is ProfileDetailsState.Ready -> {
                         val locale = LocalConfiguration.current.locales[0]
@@ -175,19 +193,69 @@ internal fun ProfileDetailsScreen(
                             DateFormat
                                 .getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, locale)
                                 .format(Date.from(state.details.fetchedAt))
-                        Text(stringResource(R.string.profile_details_fetched, fetched))
-                        TextButton(onClick = onRefresh, enabled = !isBusy) {
-                            Text(stringResource(R.string.refresh_configuration))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.profile_details_fetched, fetched),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onRefresh, enabled = !isBusy) {
+                                Text(stringResource(R.string.refresh_configuration))
+                            }
                         }
                     }
                 }
             }
-        }
-        if (configuration != null) {
-            configurationSections(
+            if (configuration != null) {
+                item {
+                    ConfigurationCategoryHub(
+                        config = configuration,
+                        onOpenCategory = { activeCategory = it },
+                    )
+                }
+            }
+        } else if (configuration != null) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BackActionButton(
+                        onClick = { activeCategory = null },
+                        labelRes = R.string.config_categories_back,
+                    )
+                    Text(
+                        stringResource(selectedCategory),
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                }
+            }
+            if (!profile.role.canEditConfiguration()) {
+                item {
+                    DashboardSectionCard(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        contentPadding = 12.dp,
+                    ) {
+                        Text(
+                            stringResource(R.string.config_read_only_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
+            if (isBusy || settingNotice != null || settingError != null) {
+                item {
+                    ConfigurationFeedbackBanner(isBusy, settingNotice, settingError)
+                }
+            }
+            configurationCategoryDetail(
+                categoryRes = selectedCategory,
                 config = configuration,
                 profileRole = profile.role,
-                expanded = expanded,
                 isBusy = isBusy,
                 blocklistCatalog = blocklistCatalog,
                 nativeCatalog = nativeCatalog,
@@ -245,9 +313,7 @@ internal fun ProfileDetailsScreen(
                     } else {
                         null
                     },
-            ) { section ->
-                expanded = if (section in expanded) expanded - section else expanded + section
-            }
+            )
         }
     }
     if (showRetentionDialog && configuration != null && onUpdateRetention != null) {
@@ -380,10 +446,171 @@ internal fun ProfileDetailsScreen(
     }
 }
 
-private fun LazyListScope.configurationSections(
+@Composable
+private fun ConfigurationFeedbackBanner(
+    isBusy: Boolean,
+    @StringRes settingNotice: Int?,
+    settingError: AccountError?,
+) {
+    DashboardSectionCard(contentPadding = 12.dp) {
+        if (isBusy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(
+                stringResource(R.string.config_setting_saving),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        if (settingNotice != null) {
+            Text(
+                stringResource(settingNotice),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        if (settingError != null) {
+            AccountErrorText(settingError)
+        }
+    }
+}
+
+private data class CategoryItemSpec(
+    @StringRes val titleRes: Int,
+    @DrawableRes val iconRes: Int,
+    val subtitle: String,
+    val group: ProfileGroup? = null,
+)
+
+@Composable
+private fun ConfigurationCategoryHub(
+    config: ProfileConfiguration,
+    onOpenCategory: (Int) -> Unit,
+) {
+    val unavailable = stringResource(R.string.config_summary_unavailable)
+    val categories =
+        listOf(
+            CategoryItemSpec(
+                titleRes = R.string.config_security,
+                iconRes = R.drawable.ic_ui_shield,
+                subtitle = toggleSummary(config, ProfileGroup.SECURITY, unavailable),
+                group = ProfileGroup.SECURITY,
+            ),
+            CategoryItemSpec(
+                titleRes = R.string.config_privacy,
+                iconRes = R.drawable.ic_ui_privacy,
+                subtitle =
+                    if (ProfileGroup.PRIVACY in config.availableGroups) {
+                        stringResource(
+                            R.string.config_summary_privacy,
+                            config.blocklists?.size ?: 0,
+                            config.nativeProtections?.size ?: 0,
+                        )
+                    } else {
+                        unavailable
+                    },
+                group = ProfileGroup.PRIVACY,
+            ),
+            CategoryItemSpec(
+                titleRes = R.string.config_parental,
+                iconRes = R.drawable.ic_ui_parental,
+                subtitle =
+                    if (ProfileGroup.PARENTAL in config.availableGroups) {
+                        stringResource(
+                            R.string.config_summary_parental,
+                            config.parentalServices?.size ?: 0,
+                            config.parentalCategories?.size ?: 0,
+                        )
+                    } else {
+                        unavailable
+                    },
+                group = ProfileGroup.PARENTAL,
+            ),
+            CategoryItemSpec(
+                titleRes = R.string.config_allowlist,
+                iconRes = R.drawable.ic_ui_allowlist,
+                subtitle = stringResource(R.string.config_summary_rules, config.allowlist?.size ?: 0),
+            ),
+            CategoryItemSpec(
+                titleRes = R.string.config_denylist,
+                iconRes = R.drawable.ic_ui_denylist,
+                subtitle = stringResource(R.string.config_summary_rules, config.denylist?.size ?: 0),
+            ),
+            CategoryItemSpec(
+                titleRes = R.string.config_rewrites,
+                iconRes = R.drawable.ic_ui_rewrite,
+                subtitle = stringResource(R.string.config_summary_rewrites, config.rewrites?.size ?: 0),
+            ),
+            CategoryItemSpec(
+                titleRes = R.string.config_settings,
+                iconRes = R.drawable.ic_ui_settings,
+                subtitle = settingsSummary(config, unavailable),
+                group = ProfileGroup.SETTINGS,
+            ),
+        )
+    DashboardSectionCard(contentPadding = 0.dp) {
+        categories.forEachIndexed { index, spec ->
+            val iconColors =
+                when (spec.titleRes) {
+                    R.string.config_security ->
+                        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+                    R.string.config_privacy ->
+                        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                    R.string.config_parental ->
+                        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                    R.string.config_allowlist ->
+                        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+                    R.string.config_denylist ->
+                        MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+                    R.string.config_rewrites ->
+                        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+                    else ->
+                        MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurface
+                }
+            CategoryRowItem(
+                iconRes = spec.iconRes,
+                title = stringResource(spec.titleRes),
+                subtitle = spec.subtitle,
+                iconContainerColor = iconColors.first,
+                iconContentColor = iconColors.second,
+                onClick = { onOpenCategory(spec.titleRes) },
+            )
+            if (index < categories.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun toggleSummary(
+    config: ProfileConfiguration,
+    group: ProfileGroup,
+    unavailable: String,
+): String {
+    if (group !in config.availableGroups) return unavailable
+    val keys = ProfileSetting.entries.filter { it.group == group }
+    val enabledCount = keys.count { config.settings[it] == true }
+    return stringResource(R.string.config_summary_toggles, enabledCount, keys.size)
+}
+
+@Composable
+private fun settingsSummary(
+    config: ProfileConfiguration,
+    unavailable: String,
+): String {
+    if (ProfileGroup.SETTINGS !in config.availableGroups) return unavailable
+    val keys = ProfileSetting.entries.filter { it.group == ProfileGroup.SETTINGS }
+    val enabledCount = keys.count { config.settings[it] == true }
+    return stringResource(R.string.config_summary_settings, enabledCount, keys.size)
+}
+
+private fun LazyListScope.configurationCategoryDetail(
+    @StringRes categoryRes: Int,
     config: ProfileConfiguration,
     profileRole: ProfileRole,
-    expanded: Set<Int>,
     isBusy: Boolean,
     blocklistCatalog: CatalogState,
     nativeCatalog: CatalogState,
@@ -414,111 +641,118 @@ private fun LazyListScope.configurationSections(
     canEditRewrites: Boolean,
     onOpenRetention: (() -> Unit)?,
     onOpenLocation: (() -> Unit)?,
-    onToggle: (Int) -> Unit,
 ) {
-    ProfileGroup.entries.forEach { group ->
-        val title = group.label()
-        section(title, title in expanded, onToggle) {
-            if (group !in config.availableGroups) {
-                emptyRow(R.string.configuration_unavailable)
-            } else {
-                if (group == ProfileGroup.SECURITY) {
-                    item {
+    val editableDomains = profileRole.canEditConfiguration() && canEditDomains
+    val group = ProfileGroup.entries.firstOrNull { it.label() == categoryRes }
+    if (group != null) {
+        if (group !in config.availableGroups) {
+            emptyRow(R.string.configuration_unavailable)
+        } else {
+            if (group == ProfileGroup.SECURITY) {
+                item {
+                    DashboardSectionCard(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        contentPadding = 12.dp,
+                    ) {
                         Text(
                             stringResource(R.string.config_security_note),
-                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                items(ProfileSetting.entries.filter { it.group == group }) { setting ->
-                    val current = config.settings[setting]
-                    val toggle =
-                        when (group) {
-                            ProfileGroup.SECURITY -> onToggleSecurity
-                            ProfileGroup.PRIVACY -> onTogglePrivacy
-                            ProfileGroup.PARENTAL -> onToggleParental
-                            ProfileGroup.SETTINGS -> onToggleSettings
-                        }
-                    if (profileRole.canEditConfiguration() && current != null && toggle != null) {
-                        SettingSwitchRow(
-                            label = stringResource(setting.label()),
-                            checked = current,
-                            enabled = !isBusy,
-                            onCheckedChange = { toggle(setting, it) },
-                        )
-                    } else {
-                        ValueRow(stringResource(setting.label()), flagLabel(current))
+            }
+            items(ProfileSetting.entries.filter { it.group == group }) { setting ->
+                val current = config.settings[setting]
+                val toggle =
+                    when (group) {
+                        ProfileGroup.SECURITY -> onToggleSecurity
+                        ProfileGroup.PRIVACY -> onTogglePrivacy
+                        ProfileGroup.PARENTAL -> onToggleParental
+                        ProfileGroup.SETTINGS -> onToggleSettings
                     }
+                if (profileRole.canEditConfiguration() && current != null && toggle != null) {
+                    SettingSwitchRow(
+                        label = stringResource(setting.label()),
+                        checked = current,
+                        enabled = !isBusy,
+                        onCheckedChange = { toggle(setting, it) },
+                    )
+                } else {
+                    ValueRow(stringResource(setting.label()), flagLabel(current))
                 }
-                when (group) {
-                    ProfileGroup.SECURITY -> Unit
-                    ProfileGroup.PRIVACY -> {
-                        val canEdit = profileRole.canEditConfiguration()
-                        privacyCatalogSection(
-                            title = R.string.config_blocklists,
-                            addLabel = R.string.config_privacy_add_blocklist,
-                            kind = PrivacyCatalogKind.BLOCKLISTS,
-                            selectedIds = config.blocklists,
-                            catalog = blocklistCatalog,
-                            editable = canEdit && onRemovePrivacyItem != null,
-                            isBusy = isBusy,
-                            onOpenPicker = onOpenPicker,
-                            onRemove = onRemovePrivacyItem,
-                        )
-                        privacyCatalogSection(
-                            title = R.string.config_native,
-                            addLabel = R.string.config_privacy_add_native,
-                            kind = PrivacyCatalogKind.NATIVES,
-                            selectedIds = config.nativeProtections,
-                            catalog = nativeCatalog,
-                            editable = canEdit && onRemovePrivacyItem != null,
-                            isBusy = isBusy,
-                            onOpenPicker = onOpenPicker,
-                            onRemove = onRemovePrivacyItem,
-                        )
-                    }
-                    ProfileGroup.PARENTAL -> {
-                        val canEdit = profileRole.canEditConfiguration()
-                        parentalRulesSection(
-                            title = R.string.config_services,
-                            addLabel = R.string.config_parental_add_service,
-                            kind = ParentalCatalogKind.SERVICES,
-                            rules = config.parentalServices,
-                            catalog = servicesCatalog,
-                            editable = canEdit && onUpdateParentalRule != null && onRemoveParentalRule != null,
-                            isBusy = isBusy,
-                            onOpenPicker = onOpenParentalPicker,
-                            onUpdateRule = onUpdateParentalRule,
-                            onRemoveRule = onRemoveParentalRule,
-                        )
-                        parentalRulesSection(
-                            title = R.string.config_categories,
-                            addLabel = R.string.config_parental_add_category,
-                            kind = ParentalCatalogKind.CATEGORIES,
-                            rules = config.parentalCategories,
-                            catalog = categoriesCatalog,
-                            editable = canEdit && onUpdateParentalRule != null && onRemoveParentalRule != null,
-                            isBusy = isBusy,
-                            onOpenPicker = onOpenParentalPicker,
-                            onUpdateRule = onUpdateParentalRule,
-                            onRemoveRule = onRemoveParentalRule,
-                        )
-                        recreation(config)
-                        if (canEdit && onEditRecreation != null) {
-                            item {
-                                TextButton(
-                                    onClick = onEditRecreation,
-                                    enabled = !isBusy,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                ) {
-                                    Text(stringResource(R.string.config_recreation_edit))
-                                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            }
+            when (group) {
+                ProfileGroup.SECURITY -> Unit
+                ProfileGroup.PRIVACY -> {
+                    val canEdit = profileRole.canEditConfiguration()
+                    privacyCatalogSection(
+                        title = R.string.config_blocklists,
+                        addLabel = R.string.config_privacy_add_blocklist,
+                        kind = PrivacyCatalogKind.BLOCKLISTS,
+                        selectedIds = config.blocklists,
+                        catalog = blocklistCatalog,
+                        editable = canEdit && onRemovePrivacyItem != null,
+                        isBusy = isBusy,
+                        onOpenPicker = onOpenPicker,
+                        onRemove = onRemovePrivacyItem,
+                    )
+                    privacyCatalogSection(
+                        title = R.string.config_native,
+                        addLabel = R.string.config_privacy_add_native,
+                        kind = PrivacyCatalogKind.NATIVES,
+                        selectedIds = config.nativeProtections,
+                        catalog = nativeCatalog,
+                        editable = canEdit && onRemovePrivacyItem != null,
+                        isBusy = isBusy,
+                        onOpenPicker = onOpenPicker,
+                        onRemove = onRemovePrivacyItem,
+                    )
+                }
+                ProfileGroup.PARENTAL -> {
+                    val canEdit = profileRole.canEditConfiguration()
+                    parentalRulesSection(
+                        title = R.string.config_services,
+                        addLabel = R.string.config_parental_add_service,
+                        kind = ParentalCatalogKind.SERVICES,
+                        rules = config.parentalServices,
+                        catalog = servicesCatalog,
+                        editable = canEdit && onUpdateParentalRule != null && onRemoveParentalRule != null,
+                        isBusy = isBusy,
+                        onOpenPicker = onOpenParentalPicker,
+                        onUpdateRule = onUpdateParentalRule,
+                        onRemoveRule = onRemoveParentalRule,
+                    )
+                    parentalRulesSection(
+                        title = R.string.config_categories,
+                        addLabel = R.string.config_parental_add_category,
+                        kind = ParentalCatalogKind.CATEGORIES,
+                        rules = config.parentalCategories,
+                        catalog = categoriesCatalog,
+                        editable = canEdit && onUpdateParentalRule != null && onRemoveParentalRule != null,
+                        isBusy = isBusy,
+                        onOpenPicker = onOpenParentalPicker,
+                        onUpdateRule = onUpdateParentalRule,
+                        onRemoveRule = onRemoveParentalRule,
+                    )
+                    recreation(config)
+                    if (canEdit && onEditRecreation != null) {
+                        item {
+                            TextButton(
+                                onClick = onEditRecreation,
+                                enabled = !isBusy,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            ) {
+                                Text(stringResource(R.string.config_recreation_edit))
                             }
                         }
                     }
-                    ProfileGroup.SETTINGS -> {
-                        val canEdit = profileRole.canEditConfiguration()
-                        item {
+                }
+                ProfileGroup.SETTINGS -> {
+                    val canEdit = profileRole.canEditConfiguration()
+                    item {
+                        DashboardSectionCard(contentPadding = 4.dp) {
                             val retention = config.retentionSeconds
                             val retentionText =
                                 if (retention != null) {
@@ -540,6 +774,7 @@ private fun LazyListScope.configurationSections(
                                     Text(stringResource(R.string.config_retention_edit))
                                 }
                             }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             ValueRow(
                                 stringResource(R.string.config_location),
                                 config.logLocation ?: stringResource(R.string.configuration_unavailable),
@@ -558,72 +793,45 @@ private fun LazyListScope.configurationSections(
                 }
             }
         }
-    }
-    val editableDomains = profileRole.canEditConfiguration() && canEditDomains
-    section(R.string.config_allowlist, R.string.config_allowlist in expanded, onToggle) {
-        domainListSection(
-            kind = DomainListKind.ALLOWLIST,
-            rules = config.allowlist,
-            searchQuery = allowlistSearch,
-            onSearchChange = onAllowlistSearchChange,
-            editable = editableDomains,
-            isBusy = isBusy,
-            onOpenAdd = onOpenAddDomain,
-            onOpenReplace = onOpenReplaceDomain,
-            onToggleActive = onToggleDomainRule,
-            onRemove = onRemoveDomainRule,
-        )
-    }
-    section(R.string.config_denylist, R.string.config_denylist in expanded, onToggle) {
-        domainListSection(
-            kind = DomainListKind.DENYLIST,
-            rules = config.denylist,
-            searchQuery = denylistSearch,
-            onSearchChange = onDenylistSearchChange,
-            editable = editableDomains,
-            isBusy = isBusy,
-            onOpenAdd = onOpenAddDomain,
-            onOpenReplace = onOpenReplaceDomain,
-            onToggleActive = onToggleDomainRule,
-            onRemove = onRemoveDomainRule,
-        )
-    }
-    section(R.string.config_rewrites, R.string.config_rewrites in expanded, onToggle) {
-        rewritesSection(
-            rewrites = config.rewrites,
-            editable = profileRole.canEditConfiguration() && canEditRewrites,
-            isBusy = isBusy,
-            onOpenAdd = onOpenAddRewrite,
-            onOpenEdit = onOpenEditRewrite,
-            onRemove = onRemoveRewrite,
-        )
-    }
-}
-
-private fun LazyListScope.section(
-    @StringRes title: Int,
-    expanded: Boolean,
-    onToggle: (Int) -> Unit,
-    content: LazyListScope.() -> Unit,
-) {
-    item(key = title) {
-        HorizontalDivider()
-        val status = stringResource(if (expanded) R.string.config_expanded else R.string.config_collapsed)
-        ListItem(
-            headlineContent = { Text(stringResource(title), Modifier.semantics { heading() }) },
-            trailingContent = {
-                Text(
-                    stringResource(if (expanded) R.string.config_collapse_indicator else R.string.config_expand_indicator),
-                    Modifier.clearAndSetSemantics {},
+    } else {
+        when (categoryRes) {
+            R.string.config_allowlist ->
+                domainListSection(
+                    kind = DomainListKind.ALLOWLIST,
+                    rules = config.allowlist,
+                    searchQuery = allowlistSearch,
+                    onSearchChange = onAllowlistSearchChange,
+                    editable = editableDomains,
+                    isBusy = isBusy,
+                    onOpenAdd = onOpenAddDomain,
+                    onOpenReplace = onOpenReplaceDomain,
+                    onToggleActive = onToggleDomainRule,
+                    onRemove = onRemoveDomainRule,
                 )
-            },
-            modifier =
-                Modifier
-                    .clickable(role = Role.Button) { onToggle(title) }
-                    .semantics { stateDescription = status },
-        )
+            R.string.config_denylist ->
+                domainListSection(
+                    kind = DomainListKind.DENYLIST,
+                    rules = config.denylist,
+                    searchQuery = denylistSearch,
+                    onSearchChange = onDenylistSearchChange,
+                    editable = editableDomains,
+                    isBusy = isBusy,
+                    onOpenAdd = onOpenAddDomain,
+                    onOpenReplace = onOpenReplaceDomain,
+                    onToggleActive = onToggleDomainRule,
+                    onRemove = onRemoveDomainRule,
+                )
+            R.string.config_rewrites ->
+                rewritesSection(
+                    rewrites = config.rewrites,
+                    editable = profileRole.canEditConfiguration() && canEditRewrites,
+                    isBusy = isBusy,
+                    onOpenAdd = onOpenAddRewrite,
+                    onOpenEdit = onOpenEditRewrite,
+                    onRemove = onRemoveRewrite,
+                )
+        }
     }
-    if (expanded) content()
 }
 
 private fun LazyListScope.recreation(config: ProfileConfiguration) {

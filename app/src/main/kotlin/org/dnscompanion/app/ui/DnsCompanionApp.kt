@@ -5,22 +5,20 @@ package org.dnscompanion.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -84,9 +82,12 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (tab != null) {
-                NavigationBar {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
                     DashboardTab.entries.forEach { destination ->
                         NavigationBarItem(
                             selected = destination == tab,
@@ -96,6 +97,14 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                             label = {
                                 Text(stringResource(destination.label), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             },
+                            colors =
+                                NavigationBarItemDefaults.colors(
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                ),
                             modifier = Modifier.testTag("tab-${destination.route}"),
                         )
                     }
@@ -108,8 +117,8 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                 navController = navController,
                 startDestination = DashboardTab.HOME.route,
                 modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-                enterTransition = { EnterTransition.None },
-                exitTransition = { ExitTransition.None },
+                enterTransition = { fadeIn(animationSpec = tween(150)) },
+                exitTransition = { fadeOut(animationSpec = tween(120)) },
             ) {
                 composable(DashboardTab.HOME.route) {
                     HomePage(
@@ -120,8 +129,11 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                         },
                         onSelectProfile = selectProfile,
                         onConfig = { selectTab(DashboardTab.CONFIG) },
+                        onAnalytics = { selectTab(DashboardTab.ANALYTICS) },
                         onSetup = openSetup,
+                        onMore = { selectTab(DashboardTab.MORE) },
                         onRetry = accounts::loadWorkspace,
+                        readAnalytics = { target, query -> accounts.readAnalytics(target.scope, query) },
                     )
                 }
                 composable(DashboardTab.CONFIG.route) {
@@ -180,15 +192,7 @@ fun DnsCompanionApp(accounts: AccountsViewModel) {
                     }
                 }
                 composable(ABOUT) {
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        TextButton(onClick = { navController.popBackStack() }) { Text(stringResource(R.string.navigate_back)) }
-                        PageHeading(R.string.about_heading)
-                        Text(stringResource(R.string.about_description))
-                        Text(stringResource(R.string.about_privacy))
-                    }
+                    AboutPage(onBack = { navController.popBackStack() })
                 }
             }
         }

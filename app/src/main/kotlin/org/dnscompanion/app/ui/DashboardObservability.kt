@@ -5,25 +5,38 @@ package org.dnscompanion.app.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,10 +46,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.CoroutineStart
@@ -47,6 +64,7 @@ import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AnalyticsDimension
+import org.dnscompanion.app.accounts.domain.AnalyticsEntry
 import org.dnscompanion.app.accounts.domain.AnalyticsPage
 import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.LiveLogBuffer
@@ -110,70 +128,191 @@ internal fun AnalyticsTab(
     }
 
     LaunchedEffect(Unit) { refresh() }
+    val locale = LocalConfiguration.current.locales[0]
+    val formatter = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val percentFormatter = remember(locale) { NumberFormat.getPercentInstance(locale).apply { maximumFractionDigits = 1 } }
+
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { PageHeading(R.string.analytics_open) }
         item { ActiveProfileCard(profile, accountLabel, onSelectProfile) }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AnalyticsRange.entries.forEach { option ->
-                    FilterChip(
-                        selected = range == option,
-                        enabled = !loading,
-                        onClick = {
-                            if (range != option) {
-                                range = option
-                                refresh()
-                            }
-                        },
-                        label = { Text(stringResource(option.label)) },
-                    )
-                }
-            }
-        }
-        item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DashboardMenu(dimension, AnalyticsDimension.entries, AnalyticsDimension::label, !loading) {
-                    if (dimension != it) {
-                        dimension = it
-                        refresh()
+            DashboardSectionCard(contentPadding = 12.dp) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AnalyticsRange.entries.forEach { option ->
+                        FilterChip(
+                            selected = range == option,
+                            enabled = !loading,
+                            onClick = {
+                                if (range != option) {
+                                    range = option
+                                    refresh()
+                                }
+                            },
+                            label = { Text(stringResource(option.label)) },
+                        )
                     }
                 }
-                TextButton(onClick = { refresh() }, enabled = !loading) {
-                    Text(stringResource(R.string.analytics_refresh))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    DashboardMenu(dimension, AnalyticsDimension.entries, AnalyticsDimension::label, !loading) {
+                        if (dimension != it) {
+                            dimension = it
+                            refresh()
+                        }
+                    }
+                    TextButton(onClick = { refresh() }, enabled = !loading) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_ui_refresh),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.analytics_refresh))
+                    }
                 }
             }
         }
         if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        error?.let { failure ->
+        val currentError = error
+        if (currentError != null) {
             item {
-                AccountErrorText(failure)
-                TextButton(onClick = { query?.let(::load) }) { Text(stringResource(R.string.retry)) }
+                DashboardSectionCard {
+                    AccountErrorText(currentError)
+                    TextButton(onClick = { query?.let(::load) }) { Text(stringResource(R.string.retry)) }
+                }
             }
         }
-        page?.let { result ->
+        val result = page
+        if (result != null) {
             if (result.entries.isEmpty()) {
-                item { Text(stringResource(R.string.analytics_empty)) }
-            }
-            items(result.entries) { entry ->
-                val count =
-                    entry.queries?.let {
-                        val locale = LocalConfiguration.current.locales[0]
-                        NumberFormat.getIntegerInstance(locale).format(it)
-                    } ?: stringResource(R.string.analytics_no_data)
-                ListItem(headlineContent = { Text(entry.label ?: entry.id) }, trailingContent = { Text(count) })
-                HorizontalDivider()
-            }
-            result.nextCursor?.takeUnless { it == query?.cursor }?.let { cursor ->
                 item {
-                    TextButton(onClick = { query?.copy(cursor = cursor)?.let(::load) }) {
+                    DashboardSectionCard {
+                        Text(
+                            stringResource(R.string.analytics_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            } else {
+                if (result.dimension == AnalyticsDimension.STATUS) {
+                    item {
+                        AnalyticsStatusSummaryCard(result.entries, formatter, percentFormatter)
+                    }
+                }
+                val maxQueries =
+                    result.entries
+                        .mapNotNull { it.queries }
+                        .maxOrNull()
+                        ?.coerceAtLeast(1L) ?: 1L
+                item {
+                    DashboardSectionCard {
+                        result.entries.forEachIndexed { index, entry ->
+                            val count =
+                                if (entry.queries != null) {
+                                    formatter.format(entry.queries)
+                                } else {
+                                    stringResource(R.string.analytics_no_data)
+                                }
+                            val fraction =
+                                if (entry.queries != null) {
+                                    (entry.queries.toFloat() / maxQueries.toFloat()).coerceIn(0f, 1f)
+                                } else {
+                                    0f
+                                }
+                            val barColor =
+                                when {
+                                    result.dimension == AnalyticsDimension.STATUS &&
+                                        entry.id.equals("blocked", ignoreCase = true) -> MaterialTheme.colorScheme.error
+                                    result.dimension == AnalyticsDimension.STATUS &&
+                                        entry.id.equals("allowed", ignoreCase = true) -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.tertiary
+                                }
+                            ProportionBarRow(
+                                label = entry.label ?: entry.id,
+                                countText = count,
+                                fraction = fraction,
+                                barColor = barColor,
+                            )
+                            if (index < result.entries.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            }
+                        }
+                    }
+                }
+            }
+            val nextCursor = result.nextCursor?.takeUnless { it == query?.cursor }
+            if (nextCursor != null) {
+                item {
+                    FilledTonalButton(
+                        onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(stringResource(R.string.dashboard_next_page))
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsStatusSummaryCard(
+    entries: List<AnalyticsEntry>,
+    formatter: NumberFormat,
+    percentFormatter: NumberFormat,
+) {
+    val counts = entries.mapNotNull { it.queries }
+    if (counts.isEmpty()) return
+    val total = counts.sum()
+    val blocked = entries.firstOrNull { it.id.equals("blocked", ignoreCase = true) }?.queries
+    val allowed = entries.firstOrNull { it.id.equals("allowed", ignoreCase = true) }?.queries
+    val noData = stringResource(R.string.analytics_no_data)
+    val blockRate =
+        if (total > 0L && blocked != null) {
+            percentFormatter.format(blocked.toDouble() / total.toDouble())
+        } else {
+            noData
+        }
+    DashboardSectionCard(contentPadding = 12.dp) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile(
+                label = stringResource(R.string.analytics_summary_total),
+                value = formatter.format(total),
+                modifier = Modifier.weight(1f),
+            )
+            MetricTile(
+                label = stringResource(R.string.analytics_summary_block_rate),
+                value = blockRate,
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                labelColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MetricTile(
+                label = stringResource(R.string.analytics_summary_blocked),
+                value = if (blocked != null) formatter.format(blocked) else noData,
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                labelColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+            )
+            MetricTile(
+                label = stringResource(R.string.analytics_summary_allowed),
+                value = if (allowed != null) formatter.format(allowed) else noData,
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                labelColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+            )
         }
     }
 }
@@ -191,6 +330,7 @@ private enum class LogStatus(
     RELAYED("relayed", R.string.logs_status_relayed),
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun LogsTab(
     profile: ProfileRef,
@@ -216,6 +356,7 @@ internal fun LogsTab(
     var notice by remember { mutableStateOf<Int?>(null) }
     var showClear by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
+    var selectedEntry by remember { mutableStateOf<LogEntry?>(null) }
 
     fun stopLive() {
         val job = liveJob
@@ -314,29 +455,84 @@ internal fun LogsTab(
                 value = search,
                 onValueChange = { search = it },
                 label = { Text(stringResource(R.string.logs_search)) },
+                placeholder = { Text(stringResource(R.string.logs_search_placeholder)) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_ui_search),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
                 singleLine = true,
                 enabled = canFilter,
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DashboardMenu(status, LogStatus.entries, LogStatus::label, canFilter) {
-                    if (status != it) {
-                        status = it
-                        load(newQuery())
-                    }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                LogStatus.entries.forEach { option ->
+                    FilterChip(
+                        selected = status == option,
+                        enabled = canFilter,
+                        onClick = {
+                            if (status != option) {
+                                status = option
+                                load(newQuery())
+                            }
+                        },
+                        label = { Text(stringResource(option.label)) },
+                    )
                 }
-                TextButton(onClick = { load(newQuery()) }, enabled = canFilter) {
-                    Text(stringResource(R.string.logs_refresh))
-                }
-                TextButton(onClick = { if (live) stopLive() else startLive() }, enabled = !loading && !clearing) {
+            }
+        }
+        item {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = { if (live) stopLive() else startLive() },
+                    enabled = !loading && !clearing,
+                    colors =
+                        if (live) {
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            )
+                        } else {
+                            ButtonDefaults.filledTonalButtonColors()
+                        },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_ui_live),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(stringResource(if (live) R.string.logs_live_stop else R.string.logs_live_start))
+                }
+                OutlinedButton(onClick = { load(newQuery()) }, enabled = canFilter) {
+                    Text(stringResource(R.string.logs_refresh))
                 }
             }
         }
         if (live) {
-            item { Text(stringResource(R.string.logs_live_unfiltered), style = MaterialTheme.typography.bodySmall) }
+            item {
+                DashboardSectionCard(
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                    contentPadding = 12.dp,
+                ) {
+                    Text(
+                        stringResource(R.string.logs_live_unfiltered),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
         }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -353,23 +549,62 @@ internal fun LogsTab(
                     }
                 }
             }
-            Text(stringResource(R.string.logs_export_note), style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(R.string.logs_export_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (loading || clearing || exporting) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        notice?.let { message -> item { Text(stringResource(message)) } }
-        error?.let { failure -> item { AccountErrorText(failure) } }
-        if (entries.isEmpty() && !loading && !clearing && error == null) {
-            item { Text(stringResource(if (live) R.string.logs_waiting_live else R.string.logs_empty)) }
+        val currentNotice = notice
+        if (currentNotice != null) {
+            item {
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    Text(stringResource(currentNotice), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
-        items(entries) { entry -> LogRow(entry) }
+        val currentError = error
+        if (currentError != null) {
+            item {
+                DashboardSectionCard(contentPadding = 12.dp) {
+                    AccountErrorText(currentError)
+                }
+            }
+        }
+        if (entries.isEmpty() && !loading && !clearing && error == null) {
+            item {
+                DashboardSectionCard {
+                    Text(
+                        stringResource(if (live) R.string.logs_waiting_live else R.string.logs_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        items(entries) { entry ->
+            LogRow(entry = entry, onClick = { selectedEntry = entry })
+        }
         if (!live && !loading && !clearing) {
-            page?.nextCursor?.takeUnless { it == query?.cursor }?.let { cursor ->
+            val nextCursor = page?.nextCursor?.takeUnless { it == query?.cursor }
+            if (nextCursor != null) {
                 item {
-                    TextButton(onClick = { query?.copy(cursor = cursor)?.let(::load) }) {
+                    FilledTonalButton(
+                        onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(stringResource(R.string.dashboard_next_page))
                     }
                 }
             }
+        }
+    }
+
+    val activeDetail = selectedEntry
+    if (activeDetail != null) {
+        ModalBottomSheet(onDismissRequest = { selectedEntry = null }) {
+            LogDetailSheetContent(entry = activeDetail, onClose = { selectedEntry = null })
         }
     }
 
@@ -405,19 +640,161 @@ internal fun LogsTab(
 }
 
 @Composable
-private fun LogRow(entry: LogEntry) {
+private fun LogRow(
+    entry: LogEntry,
+    onClick: () -> Unit,
+) {
     val knownStatus = LogStatus.entries.firstOrNull { it.parameter != null && it.parameter == entry.status }
-    val status = if (knownStatus == null) entry.status else stringResource(knownStatus.label)
-    ListItem(
-        headlineContent = { Text(entry.domain ?: stringResource(R.string.logs_domain_unavailable)) },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                listOfNotNull(status, entry.deviceName, entry.clientIp).forEach { Text(it) }
-                Text(entry.timestamp, style = MaterialTheme.typography.bodySmall)
+    val statusLabel = if (knownStatus == null) entry.status else stringResource(knownStatus.label)
+    val pillColors =
+        when (knownStatus) {
+            LogStatus.BLOCKED, LogStatus.ERROR ->
+                Triple(
+                    MaterialTheme.colorScheme.errorContainer,
+                    MaterialTheme.colorScheme.onErrorContainer,
+                    R.drawable.ic_ui_denylist,
+                )
+            LogStatus.ALLOWED ->
+                Triple(
+                    MaterialTheme.colorScheme.primaryContainer,
+                    MaterialTheme.colorScheme.onPrimaryContainer,
+                    R.drawable.ic_ui_allowlist,
+                )
+            else ->
+                Triple(
+                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                    MaterialTheme.colorScheme.onSurfaceVariant,
+                    null,
+                )
+        }
+    val meta = listOfNotNull(entry.deviceName, entry.clientIp).joinToString(" · ")
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top,
+            ) {
+                Text(
+                    text = entry.domain ?: stringResource(R.string.logs_domain_unavailable),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!statusLabel.isNullOrBlank()) {
+                    StatusPill(
+                        text = statusLabel,
+                        iconRes = pillColors.third,
+                        containerColor = pillColors.first,
+                        contentColor = pillColors.second,
+                    )
+                }
             }
-        },
-    )
-    HorizontalDivider()
+            if (meta.isNotBlank()) {
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = entry.timestamp,
+                style = MaterialTheme.typography.labelSmall.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LogDetailSheetContent(
+    entry: LogEntry,
+    onClose: () -> Unit,
+) {
+    val knownStatus = LogStatus.entries.firstOrNull { it.parameter != null && it.parameter == entry.status }
+    val statusLabel = if (knownStatus == null) entry.status else stringResource(knownStatus.label)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            stringResource(R.string.logs_detail_title),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+        )
+        DetailField(R.string.logs_detail_domain, entry.domain ?: stringResource(R.string.logs_domain_unavailable))
+        if (!entry.root.isNullOrBlank()) {
+            DetailField(R.string.logs_detail_root, entry.root)
+        }
+        if (!statusLabel.isNullOrBlank()) {
+            DetailField(R.string.logs_detail_status, statusLabel)
+        }
+        DetailField(R.string.logs_detail_time, entry.timestamp)
+        if (!entry.deviceName.isNullOrBlank()) {
+            DetailField(R.string.logs_detail_device, entry.deviceName)
+        }
+        if (!entry.clientIp.isNullOrBlank()) {
+            DetailField(R.string.logs_detail_client_ip, entry.clientIp)
+        }
+        if (!entry.protocol.isNullOrBlank()) {
+            DetailField(R.string.logs_detail_protocol, entry.protocol)
+        }
+        if (entry.encrypted != null) {
+            DetailField(
+                R.string.logs_detail_encrypted,
+                stringResource(if (entry.encrypted) R.string.config_enabled else R.string.config_disabled),
+            )
+        }
+        if (entry.reasons.isNotEmpty()) {
+            DetailField(R.string.logs_detail_reasons, entry.reasons.joinToString("\n"))
+        }
+        FilledTonalButton(
+            onClick = onClose,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp),
+        ) {
+            Text(stringResource(R.string.logs_detail_close))
+        }
+    }
+}
+
+@Composable
+private fun DetailField(
+    @StringRes labelRes: Int,
+    value: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            stringResource(labelRes),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(top = 6.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        )
+    }
 }
 
 @Composable

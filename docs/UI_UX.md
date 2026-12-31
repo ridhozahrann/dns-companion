@@ -15,11 +15,11 @@ From the active profile, **Private DNS setup** opens the manual Android Private 
 
 | Bottom tab | Main content | Secondary routes |
 |---|---|---|
-| Home | Welcome, active account and profile, role, Config and Private DNS shortcuts | Add account, Accounts & profiles |
-| Config | Security, Privacy, Parental Control, Allowlist/Denylist, Rewrites, Settings | Editors, catalog picker, schedule |
-| Analytics | Time ranges, totals, trends, and breakdowns by selected dimension | Cursor paging where available |
-| Logs | Search, status filter, paged history, and foreground live feed | CSV export, reviewed clear action |
-| More | Accounts & profiles, Private DNS setup, Sharing, Presets, Snapshots & backups, Compare, Bulk edits, About | Each tool's workflow |
+| Home | Hero welcome card (when empty) or active profile banner, 24h query overview KPIs (shows "No data" when absent), 2×2 quick actions | Add account, Accounts & profiles, Private DNS setup |
+| Config | Profile banner and grouped category hub (Security, Privacy, Parental, Allowlist, Denylist, Rewrites, Settings) with live summary subtitles | Dedicated category detail view, editors, catalog picker, schedule |
+| Analytics | Time-range filter chips, dimension picker, status KPI summary cards, and proportional breakdown bars with tabular counts | Cursor paging where available |
+| Logs | Rounded search field, status filter chips, prominent live feed toggle, semantic status-pill log cards, CSV export, reviewed clear action | Tap-to-open query detail bottom sheet |
+| More | Grouped cards for Manage (Accounts & profiles, Private DNS setup), Profile tools (Sharing, Presets, Snapshots, Compare, Bulk edits), and App (About) | Each tool's workflow |
 
 The five Material 3 tabs share one active account and profile. Config, Analytics, and Logs offer a profile selection shortcut and show an empty state until a profile is selected. Analytics preserves the time bounds during paging. Logs preserves the applied filters and end time during paging. The separate live feed shows incoming entries while the Logs tab is visible and the app is in the foreground.
 

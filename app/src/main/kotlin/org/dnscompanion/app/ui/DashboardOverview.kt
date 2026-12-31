@@ -2,33 +2,68 @@
 
 package org.dnscompanion.app.ui
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.dnscompanion.app.R
+import org.dnscompanion.app.accounts.domain.AccountFailure
+import org.dnscompanion.app.accounts.domain.AnalyticsDimension
+import org.dnscompanion.app.accounts.domain.AnalyticsEntry
+import org.dnscompanion.app.accounts.domain.AnalyticsPage
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.ui.AccountErrorText
 import org.dnscompanion.app.accounts.ui.AccountsUiState
-import org.dnscompanion.app.accounts.ui.label
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+
+private sealed interface OverviewState {
+    data object Loading : OverviewState
+
+    data class Ready(
+        val entries: List<AnalyticsEntry>,
+    ) : OverviewState
+
+    data object Unavailable : OverviewState
+}
 
 @Composable
 internal fun HomePage(
@@ -36,8 +71,11 @@ internal fun HomePage(
     onAddAccount: () -> Unit,
     onSelectProfile: () -> Unit,
     onConfig: () -> Unit,
+    onAnalytics: () -> Unit,
     onSetup: () -> Unit,
+    onMore: () -> Unit,
     onRetry: () -> Unit,
+    readAnalytics: suspend (ProfileRef, AnalyticsQuery) -> AnalyticsPage,
 ) {
     val account = state.workspace?.activeAccount
     val profile = state.selectedProfile
@@ -45,29 +83,302 @@ internal fun HomePage(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        PageHeading(if (account == null) R.string.welcome_heading else R.string.tab_home)
+        if (account != null) {
+            PageHeading(R.string.tab_home)
+        }
         state.error?.let { AccountErrorText(it) }
         when {
             profile != null && account != null -> {
-                ActiveProfileCard(profile, account.label, onSelectProfile)
-                Button(onClick = onConfig) { Text(stringResource(R.string.dashboard_open_config)) }
-                OutlinedButton(onClick = onSetup) { Text(stringResource(R.string.setup_open_action)) }
+                ProfileHeaderCard(
+                    profile = profile,
+                    accountLabel = account.label,
+                    onSelectProfile = onSelectProfile,
+                    enabled = !state.busy,
+                )
+                QuickOverviewCard(
+                    profile = profile,
+                    readAnalytics = readAnalytics,
+                    onViewAnalytics = onAnalytics,
+                )
+                GroupLabel(R.string.home_quick_actions)
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        QuickActionTile(
+                            title = R.string.home_action_config,
+                            iconRes = R.drawable.ic_ui_settings,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            onClick = onConfig,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickActionTile(
+                            title = R.string.home_action_setup,
+                            iconRes = R.drawable.ic_ui_dns,
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            onClick = onSetup,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        QuickActionTile(
+                            title = R.string.home_action_presets,
+                            iconRes = R.drawable.ic_ui_presets,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = onMore,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickActionTile(
+                            title = R.string.home_action_snapshots,
+                            iconRes = R.drawable.ic_ui_snapshot,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            onClick = onMore,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
             account != null -> {
-                Text(stringResource(R.string.profiles_account, account.label))
+                DashboardSectionCard {
+                    Text(
+                        stringResource(R.string.profiles_account, account.label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 ProfilePrompt(state, onSelectProfile)
             }
             else -> {
-                Text(stringResource(R.string.welcome_description))
-                if (state.workspace != null) {
-                    Button(onClick = onAddAccount, enabled = !state.busy) { Text(stringResource(R.string.add_account)) }
-                } else if (state.error != null) {
-                    Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                WelcomeHeroCard(
+                    state = state,
+                    onAddAccount = onAddAccount,
+                    onRetry = onRetry,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomeHeroCard(
+    state: AccountsUiState,
+    onAddAccount: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Spacer(Modifier.height(8.dp))
+    DashboardSectionCard(contentPadding = 24.dp) {
+        TonalIconBadge(
+            iconRes = R.drawable.ic_ui_shield,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            size = 56.dp,
+            iconSize = 28.dp,
+        )
+        Spacer(Modifier.height(4.dp))
+        StatusPill(
+            text = stringResource(R.string.home_independent_badge),
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        Text(
+            text = stringResource(R.string.welcome_heading),
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.welcome_description),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        if (state.workspace != null) {
+            Button(
+                onClick = onAddAccount,
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.add_account))
+            }
+        } else if (state.error != null) {
+            Button(
+                onClick = onRetry,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.retry))
+            }
+        } else {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun QuickOverviewCard(
+    profile: ProfileRef,
+    readAnalytics: suspend (ProfileRef, AnalyticsQuery) -> AnalyticsPage,
+    onViewAnalytics: () -> Unit,
+) {
+    var overview by remember(profile.scope) { mutableStateOf<OverviewState>(OverviewState.Loading) }
+    LaunchedEffect(profile.scope) {
+        overview = OverviewState.Loading
+        val now = Instant.now()
+        val query =
+            AnalyticsQuery(
+                dimension = AnalyticsDimension.STATUS,
+                from = now.minus(24, ChronoUnit.HOURS).toString(),
+                to = now.toString(),
+            )
+        overview =
+            try {
+                OverviewState.Ready(readAnalytics(profile, query).entries)
+            } catch (_: AccountFailure) {
+                OverviewState.Unavailable
+            }
+    }
+    val locale = LocalConfiguration.current.locales[0]
+    val formatter = remember(locale) { NumberFormat.getIntegerInstance(locale) }
+    val noData = stringResource(R.string.home_metric_no_data)
+
+    DashboardSectionCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_overview_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(R.string.home_overview_period),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onViewAnalytics) {
+                Text(stringResource(R.string.home_view_analytics))
+            }
+        }
+        when (val current = overview) {
+            OverviewState.Loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            OverviewState.Unavailable -> {
+                Text(
+                    text = noData,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            is OverviewState.Ready -> {
+                val counts = current.entries.mapNotNull { it.queries }
+                if (counts.isEmpty()) {
+                    Text(
+                        text = noData,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    val total = counts.sum()
+                    val blocked =
+                        current.entries
+                            .firstOrNull { it.id.equals("blocked", ignoreCase = true) }
+                            ?.queries
+                    val allowed =
+                        current.entries
+                            .firstOrNull { it.id.equals("allowed", ignoreCase = true) }
+                            ?.queries
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MetricTile(
+                            label = stringResource(R.string.home_metric_total),
+                            value = formatter.format(total),
+                            modifier = Modifier.weight(1f),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                        MetricTile(
+                            label = stringResource(R.string.home_metric_blocked),
+                            value = if (blocked != null) formatter.format(blocked) else noData,
+                            modifier = Modifier.weight(1f),
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            labelColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
+                        )
+                        MetricTile(
+                            label = stringResource(R.string.home_metric_allowed),
+                            value = if (allowed != null) formatter.format(allowed) else noData,
+                            modifier = Modifier.weight(1f),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            labelColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        )
+                    }
+                    if (total > 0L && blocked != null) {
+                        val blockedFraction = (blocked.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(100))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                        ) {
+                            if (blockedFraction > 0f) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth(blockedFraction)
+                                            .fillMaxHeight()
+                                            .clip(RoundedCornerShape(100))
+                                            .background(MaterialTheme.colorScheme.error),
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QuickActionTile(
+    @StringRes title: Int,
+    @DrawableRes iconRes: Int,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    DashboardSectionCard(
+        modifier = modifier.heightIn(min = 92.dp),
+        onClick = onClick,
+        contentPadding = 14.dp,
+    ) {
+        TonalIconBadge(
+            iconRes = iconRes,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            size = 36.dp,
+            iconSize = 18.dp,
+        )
+        Text(
+            text = stringResource(title),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -94,18 +405,22 @@ private fun ProfilePrompt(
 ) {
     when {
         state.loadingProfiles || (state.workspace == null && state.error == null) -> {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(stringResource(R.string.dashboard_loading_profiles))
+            DashboardSectionCard {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(stringResource(R.string.dashboard_loading_profiles))
+            }
         }
         else -> {
-            Text(
-                stringResource(
-                    if (state.workspace?.activeAccount == null) R.string.dashboard_account_required else R.string.choose_profile,
-                ),
+            EmptyProfilePromptCard(
+                body =
+                    if (state.workspace?.activeAccount == null) {
+                        R.string.dashboard_account_required
+                    } else {
+                        R.string.choose_profile
+                    },
+                onSelectProfile = onSelectProfile,
+                enabled = !state.busy,
             )
-            Button(onClick = onSelectProfile, enabled = !state.busy) {
-                Text(stringResource(R.string.dashboard_manage_profiles))
-            }
         }
     }
 }
@@ -117,20 +432,54 @@ internal fun ActiveProfileCard(
     onSelectProfile: () -> Unit,
     enabled: Boolean = true,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ProfileHeaderCard(
+        profile = profile,
+        accountLabel = accountLabel,
+        onSelectProfile = onSelectProfile,
+        enabled = enabled,
+    )
+}
+
+@Composable
+internal fun AboutPage(onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(profile.name ?: stringResource(R.string.unnamed_profile), style = MaterialTheme.typography.titleMedium)
+        BackActionButton(onClick = onBack)
+        PageHeading(R.string.about_heading)
+        DashboardSectionCard {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TonalIconBadge(
+                    iconRes = R.drawable.ic_ui_shield,
+                    size = 44.dp,
+                    iconSize = 22.dp,
+                )
+                Column {
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    StatusPill(
+                        text = stringResource(R.string.home_independent_badge),
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
             Text(
-                stringResource(R.string.dashboard_profile_context, accountLabel, stringResource(profile.role.label())),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                stringResource(R.string.about_description),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            TextButton(onClick = onSelectProfile, enabled = enabled) {
-                Text(stringResource(R.string.dashboard_manage_profiles))
-            }
+            Text(
+                stringResource(R.string.about_privacy),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
