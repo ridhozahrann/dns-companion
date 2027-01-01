@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -125,6 +127,7 @@ internal fun HomePage(
     readRecentBlocked: (suspend (ProfileRef, LogsQuery) -> LogPage)? = null,
     onAllowDomain: (suspend (ProfileRef, String) -> SettingUpdateOutcome)? = null,
     onViewBlockedLogs: () -> Unit = {},
+    onInspectBlocked: ((LogEntry) -> Unit)? = null,
     cachedRecentBlocked: List<LogEntry>? = null,
     onRecentBlockedLoaded: (List<LogEntry>) -> Unit = {},
     readConfigSummary: (suspend (ProfileRef) -> ProfileConfiguration?)? = null,
@@ -209,6 +212,7 @@ internal fun HomePage(
                                     readRecentBlocked = readRecentBlocked,
                                     onAllowDomain = onAllowDomain,
                                     onViewAllBlocked = onViewBlockedLogs,
+                                    onInspect = onInspectBlocked,
                                     cachedEntries = if (useCached) cachedRecentBlocked else null,
                                     onLoaded = onRecentBlockedLoaded,
                                     onShowMessage = onShowMessage,
@@ -229,6 +233,7 @@ internal fun HomePage(
                                     readRecentBlocked = readRecentBlocked,
                                     onAllowDomain = onAllowDomain,
                                     onViewAllBlocked = onViewBlockedLogs,
+                                    onInspect = onInspectBlocked,
                                     cachedEntries = if (useCached) cachedRecentBlocked else null,
                                     onLoaded = onRecentBlockedLoaded,
                                     onShowMessage = onShowMessage,
@@ -558,6 +563,7 @@ internal fun RecentlyBlockedCard(
     readRecentBlocked: suspend (ProfileRef, LogsQuery) -> LogPage,
     onAllowDomain: (suspend (ProfileRef, String) -> SettingUpdateOutcome)?,
     onViewAllBlocked: () -> Unit,
+    onInspect: ((LogEntry) -> Unit)? = null,
     modifier: Modifier = Modifier,
     cachedEntries: List<LogEntry>? = null,
     onLoaded: (List<LogEntry>) -> Unit = {},
@@ -675,7 +681,19 @@ internal fun RecentlyBlockedCard(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    modifier =
+                                        Modifier.weight(1f).then(
+                                            if (onInspect == null) {
+                                                Modifier
+                                            } else {
+                                                Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .clickable(role = Role.Button) { onInspect(entry) }
+                                            },
+                                        ),
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
                                     Text(
                                         text = domain,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),

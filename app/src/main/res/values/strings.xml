@@ -222,9 +222,9 @@
     <string name="presets_source_revision">Source: %1$s · %2$s</string>
     <string name="presets_license">Upstream license: %1$s</string>
     <string name="presets_planned_count">%1$d planned changes</string>
-    <string name="presets_skipped_heading">Skipped (%1$d)</string>
+    <string name="presets_skipped_heading">Unchanged items (%1$d)</string>
     <string name="presets_apply_confirm">Apply selected</string>
-    <string name="presets_no_changes">No changes needed for this profile.</string>
+    <string name="presets_no_changes">This preview has no changes to apply.</string>
     <string name="presets_exported">Preset exported.</string>
     <string name="bulk_open">Bulk edit</string>
     <string name="bulk_title">Bulk edit with preset</string>
@@ -372,7 +372,7 @@
     <string name="analytics_summary_allowed">Allowed</string>
     <string name="analytics_summary_block_rate">Block rate</string>
     <string name="logs_detail_title">Query details</string>
-    <string name="logs_detail_domain">Domain</string>
+    <string name="logs_detail_matched">Matched domain</string>
     <string name="logs_detail_root">Root domain</string>
     <string name="logs_detail_status">Status</string>
     <string name="logs_detail_time">Timestamp</string>
@@ -477,7 +477,14 @@
     <string name="filter_device_label">Device: %1$s</string>
     <string name="logs_copy_domain">Copy domain</string>
     <string name="logs_domain_copied">Domain copied.</string>
-    <string name="logs_filter_by_domain">Filter logs by this domain</string>
+    <string name="logs_filter_by_domain">View related queries</string>
+    <string name="logs_reset_filters">Reset filters</string>
+    <string name="logs_no_filter_matches">No queries match these filters.</string>
+    <string name="presets_review_target">Apply to %1$s · %2$s</string>
+    <string name="presets_review_summary">%1$d changes · %2$d already match · %3$d skipped</string>
+    <string name="presets_review_already_matches">Already matches</string>
+    <string name="presets_review_unknown">Unavailable</string>
+    <string name="presets_review_transition">%1$s → %2$s</string>
     <string name="home_chip_security">Security %1$d/%2$d</string>
     <string name="home_chip_blocklists">Blocklists %1$d</string>
     <string name="home_chip_logging_on">Logging On</string>

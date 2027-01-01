@@ -71,6 +71,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -432,6 +434,7 @@ internal fun LogsTab(
     clear: suspend () -> Unit,
     onAddDomainRule: (suspend (DomainListKind, String) -> SettingUpdateOutcome)? = null,
     initialBlockedFilter: Boolean = false,
+    initialDomain: String? = null,
     onInitialFilterConsumed: () -> Unit = {},
     readDevices: (suspend () -> List<AnalyticsEntry>)? = null,
     initialAutoLive: Boolean = false,
@@ -526,9 +529,12 @@ internal fun LogsTab(
                 }
         }
     }
-    LaunchedEffect(initialBlockedFilter) {
-        if (initialBlockedFilter) {
+    LaunchedEffect(initialBlockedFilter, initialDomain, loading, clearing) {
+        if (initialBlockedFilter && !loading && !clearing) {
+            stopLive()
             status = LogStatus.BLOCKED
+            selectedDeviceId = null
+            search = initialDomain.orEmpty()
             onInitialFilterConsumed()
             load(newQuery())
         }
@@ -542,7 +548,7 @@ internal fun LogsTab(
         }
     }
     LaunchedEffect(Unit) {
-        if (!initialBlockedFilter && !initialAutoLive) load(newQuery())
+        if (query == null && !initialBlockedFilter && !initialAutoLive) load(newQuery())
     }
     LifecycleStartEffect(Unit) {
         onStopOrDispose { stopLive() }
@@ -575,6 +581,7 @@ internal fun LogsTab(
 
     val live = liveJob != null
     val canFilter = !loading && !clearing && !live
+    val hasFilters = query?.let { it.search != null || it.device != null || it.status != null } == true
     val entries = if (live) liveEntries else page?.entries.orEmpty()
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
@@ -695,6 +702,17 @@ internal fun LogsTab(
                         OutlinedButton(onClick = { load(newQuery()) }, enabled = canFilter) {
                             Text(stringResource(R.string.logs_refresh))
                         }
+                        if (hasFilters && !live) {
+                            TextButton(
+                                onClick = {
+                                    search = ""
+                                    status = LogStatus.ALL
+                                    selectedDeviceId = null
+                                    load(newQuery())
+                                },
+                                enabled = canFilter,
+                            ) { Text(stringResource(R.string.logs_reset_filters)) }
+                        }
                         if (devices.isNotEmpty()) {
                             DeviceFilterMenu(
                                 devices = devices,
@@ -750,6 +768,9 @@ internal fun LogsTab(
                     item {
                         DashboardSectionCard(contentPadding = 12.dp) {
                             AccountErrorText(currentError)
+                            TextButton(onClick = { query?.let(::load) }, enabled = canFilter && query != null) {
+                                Text(stringResource(R.string.retry))
+                            }
                         }
                     }
                 }
@@ -757,8 +778,13 @@ internal fun LogsTab(
                     item {
                         EmptyStateCard(
                             iconRes = if (live) R.drawable.ic_ui_live else R.drawable.ic_nav_logs,
-                            titleRes = if (live) R.string.logs_waiting_live else R.string.logs_empty,
-                            subtitleRes = if (live) null else R.string.empty_logs_hint,
+                            titleRes =
+                                when {
+                                    live -> R.string.logs_waiting_live
+                                    hasFilters -> R.string.logs_no_filter_matches
+                                    else -> R.string.logs_empty
+                                },
+                            subtitleRes = if (live || hasFilters) null else R.string.empty_logs_hint,
                             showArtwork = !live,
                             mascotMood = MascotMood.CURIOUS,
                         )
@@ -983,7 +1009,7 @@ private fun formatLogTimestamp(raw: String): String {
 }
 
 @Composable
-private fun LogDetailSheetContent(
+internal fun LogDetailSheetContent(
     entry: LogEntry,
     canEdit: Boolean = false,
     onAddRule: (suspend (DomainListKind, String) -> SettingUpdateOutcome)? = null,
@@ -1013,40 +1039,25 @@ private fun LogDetailSheetContent(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Text(stringResource(R.string.logs_detail_title), style = MaterialTheme.typography.labelMedium)
         Text(
-            stringResource(R.string.logs_detail_title),
+            domainValue ?: stringResource(R.string.logs_detail_title),
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
         )
-        DetailField(
-            R.string.logs_detail_domain,
-            domainValue ?: stringResource(R.string.logs_domain_unavailable),
-            monospace = domainValue != null,
-        )
-        if (!entry.root.isNullOrBlank()) {
-            DetailField(R.string.logs_detail_root, entry.root, monospace = true)
-        }
         if (!statusLabel.isNullOrBlank()) {
             DetailField(R.string.logs_detail_status, statusLabel)
         }
-        DetailField(R.string.logs_detail_time, formatLogTimestamp(entry.timestamp))
-        if (!entry.deviceName.isNullOrBlank()) {
-            DetailField(R.string.logs_detail_device, entry.deviceName)
-        }
-        if (!entry.clientIp.isNullOrBlank()) {
-            DetailField(R.string.logs_detail_client_ip, entry.clientIp, monospace = true)
-        }
-        if (!entry.protocol.isNullOrBlank()) {
-            DetailField(R.string.logs_detail_protocol, entry.protocol)
-        }
-        if (entry.encrypted != null) {
-            DetailField(
-                R.string.logs_detail_encrypted,
-                stringResource(if (entry.encrypted) R.string.config_enabled else R.string.config_disabled),
-            )
+        if (entry.reasons.isNotEmpty() || entry.matchedDomain != null) {
+            DashboardSectionCard(contentPadding = 12.dp) {
+                if (entry.reasons.isNotEmpty()) {
+                    DetailField(R.string.logs_detail_reasons, entry.reasons.joinToString("\n") { entry.reasonNames[it] ?: it })
+                }
+                entry.matchedDomain?.let { DetailField(R.string.logs_detail_matched, it, monospace = true) }
+            }
         }
         if (entry.reasons.isNotEmpty()) {
-            DetailField(R.string.logs_detail_reasons, entry.reasons.joinToString("\n"))
             val explained = remember(entry.reasons) { explainBlockReason(entry.reasons) }
             if (explained != null) {
                 val (hintRes, categoryRes) = explained
@@ -1089,7 +1100,7 @@ private fun LogDetailSheetContent(
                     Text(stringResource(R.string.logs_copy_domain))
                 }
                 if (onFilterByDomain != null) {
-                    OutlinedButton(onClick = { onFilterByDomain(domainValue) }) {
+                    FilledTonalButton(onClick = { onFilterByDomain(domainValue) }) {
                         Text(stringResource(R.string.logs_filter_by_domain))
                     }
                 }
@@ -1101,6 +1112,14 @@ private fun LogDetailSheetContent(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
+        }
+        DetailField(R.string.logs_detail_time, formatLogTimestamp(entry.timestamp))
+        entry.deviceName?.let { DetailField(R.string.logs_detail_device, it) }
+        entry.root?.let { DetailField(R.string.logs_detail_root, it, monospace = true) }
+        entry.protocol?.let { DetailField(R.string.logs_detail_protocol, it) }
+        entry.clientIp?.let { DetailField(R.string.logs_detail_client_ip, it, monospace = true) }
+        entry.encrypted?.let {
+            DetailField(R.string.logs_detail_encrypted, stringResource(if (it) R.string.config_enabled else R.string.config_disabled))
         }
         if (canEdit && onAddRule != null && domainValue != null) {
             if (savingRule) LinearProgressIndicator(Modifier.fillMaxWidth())

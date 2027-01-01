@@ -518,6 +518,8 @@ private fun PresetTool(
 
     PresetsDialog(
         presets = accounts.curatedPresets(),
+        profileLabel = profile.name ?: profile.scope.profileId.value,
+        accountLabel = accountLabel,
         canEdit = profile.role.canEditConfiguration(),
         busy = busy,
         outcome = outcome,

@@ -128,6 +128,8 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 
 ## Phase 6 polish checks
 
+The screenshot gallery writes synthetic PNGs to the Android Gradle Plugin's instrumentation output directory. Android checks uploads them as `dns-companion-screenshots`. The dashboard regression opens a blocked query from Home, checks the API-provided rule name and matched domain, and verifies the related request carries the blocked status and investigated domain while using the selected account's synthetic credential.
+
 Compose tests exercise the five tabs, the empty profile states, Back from a primary tab, About under More, and cancellation of a synthetic live log stream when the Logs page leaves composition.
 
 - `DashboardRegressionTest` rotates the emulator to landscape, sets the Compose font scale to 200% in dark mode, and checks that all five tabs and About are reachable.

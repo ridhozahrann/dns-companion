@@ -188,8 +188,11 @@ class ScreenshotGalleryTest {
 
     private fun saveScreenshot(filename: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "screenshots")
-        if (!dir.exists() && !dir.mkdirs()) return
+        val output =
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File)
+                ?: checkNotNull(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES))
+        val dir = File(output, "screenshots")
+        check(dir.isDirectory || dir.mkdirs()) { "Could not create screenshot output directory" }
         val file = File(dir, filename)
         val bitmap =
             compose

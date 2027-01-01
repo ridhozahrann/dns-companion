@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +26,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +52,7 @@ import org.dnscompanion.app.accounts.domain.MAX_BACKUP_BYTES
 import org.dnscompanion.app.accounts.domain.MutationStepStatus
 import org.dnscompanion.app.accounts.domain.PresetImportResult
 import org.dnscompanion.app.accounts.domain.PresetManifest
+import org.dnscompanion.app.accounts.domain.PresetOperation
 import org.dnscompanion.app.accounts.domain.PresetPreview
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.RestorationOutcome
@@ -69,6 +73,8 @@ internal fun PresetsDialog(
     onDismiss: () -> Unit,
     operationError: AccountError? = null,
     fullScreen: Boolean = false,
+    profileLabel: String? = null,
+    accountLabel: String? = null,
 ) {
     val context = LocalContext.current
     var selectedManifest by remember { mutableStateOf<PresetManifest?>(null) }
@@ -77,6 +83,7 @@ internal fun PresetsDialog(
     var strippedSecrets by remember { mutableStateOf<List<String>>(emptyList()) }
     var localError by remember { mutableStateOf<AccountError?>(null) }
     var exportedNotice by remember { mutableStateOf(false) }
+    val reviewPosition = remember { BringIntoViewRequester() }
 
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -193,6 +200,26 @@ internal fun PresetsDialog(
             }
             val currentPreview = preview
             if (currentPreview != null) {
+                Text(
+                    currentPreview.manifest.title,
+                    modifier = Modifier.bringIntoViewRequester(reviewPosition),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                LaunchedEffect(currentPreview) {
+                    if (fullScreen) reviewPosition.bringIntoView()
+                }
+                if (profileLabel != null && accountLabel != null) {
+                    Text(stringResource(R.string.presets_review_target, profileLabel, accountLabel))
+                }
+                val matches = currentPreview.skipped.count { it.alreadyMatches }
+                Text(
+                    stringResource(
+                        R.string.presets_review_summary,
+                        currentPreview.planned.size,
+                        matches,
+                        currentPreview.skipped.size - matches,
+                    ),
+                )
                 currentPreview.highRiskReasons.forEach { reason ->
                     Text(reason, color = MaterialTheme.colorScheme.error)
                 }
@@ -231,7 +258,26 @@ internal fun PresetsDialog(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     )
-                                    Text(step.summary, style = MaterialTheme.typography.bodySmall)
+                                    val operation = step.operation
+                                    if (operation is PresetOperation.SetBoolean) {
+                                        Text(operation.path, style = MaterialTheme.typography.bodySmall)
+                                        val before =
+                                            when (step.previousBoolean) {
+                                                true -> R.string.config_enabled
+                                                false -> R.string.config_disabled
+                                                null -> R.string.presets_review_unknown
+                                            }
+                                        val after = if (operation.value) R.string.config_enabled else R.string.config_disabled
+                                        Text(
+                                            stringResource(
+                                                R.string.presets_review_transition,
+                                                stringResource(before),
+                                                stringResource(after),
+                                            ),
+                                        )
+                                    } else {
+                                        Text(step.summary, style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
                             }
                             if (index < currentPreview.planned.lastIndex) {
@@ -248,8 +294,14 @@ internal fun PresetsDialog(
                     DashboardSectionCard(contentPadding = 12.dp) {
                         currentPreview.skipped.forEachIndexed { index, skipped ->
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                val badge =
+                                    if (skipped.alreadyMatches) {
+                                        R.string.presets_review_already_matches
+                                    } else {
+                                        R.string.diff_badge_skipped
+                                    }
                                 StatusPill(
-                                    text = stringResource(R.string.diff_badge_skipped),
+                                    text = stringResource(badge),
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

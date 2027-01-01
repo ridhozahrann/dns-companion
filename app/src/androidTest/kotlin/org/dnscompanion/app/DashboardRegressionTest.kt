@@ -115,6 +115,14 @@ class DashboardRegressionTest {
             val workPrimary = fixtures.work.profiles.first()
             val workSecondary = fixtures.work.profiles.last()
             waitForSelection(accounts, fixtures.home, homeProfile)
+            waitForText(homeProfile.logDomain)
+            compose.onNodeWithText(homeProfile.logDomain).performScrollTo().performClick()
+            compose.onNodeWithText("Fixture blocklist").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("matched.example").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(label(R.string.logs_filter_by_domain)).performScrollTo().performClick()
+            compose.onNodeWithTag("tab-logs").assertIsSelected()
+            assertResult("related.${homeProfile.logDomain}", listOf(workPrimary.logDomain))
+            openTab("home")
             assertDashboardShows(homeProfile, fixtures.home, workPrimary, workSecondary)
 
             openAccountsFromLogs()
@@ -264,7 +272,7 @@ private class DashboardFixtures {
         val data =
             account
                 ?.takeIf { request.method == "GET" && request.url.host == "api.nextdns.io" }
-                ?.let { fixtureData(request.url.pathSegments, it) }
+                ?.let { fixtureData(request, it) }
         val body = if (data == null) """{"errors":[{"code":"unknownFixture"}]}""" else """{"data":$data}"""
         return Response
             .Builder()
@@ -277,9 +285,10 @@ private class DashboardFixtures {
     }
 
     private fun fixtureData(
-        path: List<String>,
+        request: Request,
         account: AccountFixture,
     ): String? {
+        val path = request.url.pathSegments
         if (path.firstOrNull() != "profiles") return null
         if (path.size == 1) {
             return account.profiles.joinToString(prefix = "[", postfix = "]") {
@@ -290,7 +299,21 @@ private class DashboardFixtures {
         return when (path.drop(2)) {
             emptyList<String>() -> """{"id":"${profile.id}","name":"${profile.configurationName}"}"""
             listOf("analytics", "status") -> """[{"id":"default","name":"${profile.analyticsLabel}","queries":42}]"""
-            listOf("logs") -> """[{"timestamp":"2026-01-01T00:00:00Z","domain":"${profile.logDomain}","status":"default"}]"""
+            listOf("logs") -> {
+                val status = request.url.queryParameter("status")
+                val search = request.url.queryParameter("search")
+                if (search != null && (search != profile.logDomain || status != "blocked")) return "[]"
+                val domain = if (search == null) profile.logDomain else "related.${profile.logDomain}"
+                """
+                [{
+                    "timestamp":"2026-01-01T00:00:00Z",
+                    "domain":"$domain",
+                    "status":"${status ?: "default"}",
+                    "matched":"matched.example",
+                    "reasons":[{"id":"fixture","name":"Fixture blocklist"}]
+                }]
+                """.trimIndent()
+            }
             else -> null
         }
     }

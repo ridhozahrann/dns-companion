@@ -47,10 +47,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
-          script: |
-            sh ./gradlew --no-daemon :app:connectedDebugAndroidTest
-            mkdir -p screenshots-out
-            adb pull /sdcard/Android/data/org.dnscompanion.app/files/Pictures/screenshots/. screenshots-out/ || true
+          script: sh ./gradlew --no-daemon :app:connectedDebugAndroidTest
       - name: Store emulator test reports
         if: ${{ !cancelled() && (steps.emulator.outcome == 'success' || steps.emulator.outcome == 'failure') }}
         uses: actions/upload-artifact@v4
@@ -66,6 +63,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dns-companion-screenshots
-          path: screenshots-out/
-          if-no-files-found: ignore
+          path: app/build/outputs/connected_android_test_additional_output/**/screenshots/*.png
+          if-no-files-found: ${{ steps.emulator.outcome == 'success' && 'error' || 'warn' }}
           retention-days: 14

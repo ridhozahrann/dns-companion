@@ -214,6 +214,16 @@ internal fun readLogEntry(data: JsonElement): LogEntry {
         deviceName = device?.stringField("name"),
         deviceId = device?.stringField("id"),
         reasons = reasons,
+        reasonNames =
+            reasonsArray
+                .orEmpty()
+                .mapNotNull { reason ->
+                    val item = reason as? JsonObject ?: return@mapNotNull null
+                    val id = item.stringField("id") ?: return@mapNotNull null
+                    val name = item.stringField("name") ?: return@mapNotNull null
+                    id to name
+                }.toMap(),
+        matchedDomain = obj.stringField("matched"),
     )
 }
 

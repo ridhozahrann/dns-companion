@@ -66,6 +66,8 @@ data class LogEntry(
     val deviceName: String?,
     val deviceId: String?,
     val reasons: List<String> = emptyList(),
+    val reasonNames: Map<String, String> = emptyMap(),
+    val matchedDomain: String? = null,
 )
 
 data class LogPage(

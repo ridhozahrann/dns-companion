@@ -24,6 +24,8 @@ From the active profile, **Private DNS setup** opens the manual Android Private 
 The five Material 3 tabs share one active account and profile. Config, Analytics, and Logs offer a profile selection shortcut and show an empty state until a profile is selected. Analytics preserves the time bounds during paging. Logs preserves the applied filters and end time during paging. The separate live feed shows incoming entries while the Logs tab is visible and the app is in the foreground.
 
 ## Required screen anatomy
+
+Tap a query under **Recently blocked** to open its detail on Home. The domain is the heading. The result, readable rule names, and matched domain appear before diagnostic metadata when available. **View related queries** opens blocked history scoped to that account, profile, and domain. Logs distinguishes filtered empty results from empty history and offers a retry or filter reset when applicable.
 Settings rows: label, concise effect, switch/current value, inline pending/error state. High-risk actions show review sheet or full-screen diff. Preset cards show title/source/version/variant and skipped fields, not decorative badges. Logs detail shows only available fields; user can select domain rule after warning. Analytics charts label units and period; no fabricated metrics or zero for missing data.
 Compare: changed-only toggle, side-by-side values where space permits, stacked values on compact phone; explicit selection for copy. Bulk: targets with account+profile+role, planned operation, skipped reason; progress and final summary. Backup import: file picker, validate, preview, target, apply. Setup: resolver values, copy, open OS settings where compatible, fallback manual instructions; do not claim connection.
 

@@ -16,6 +16,8 @@ DNS Companion adapts a small selection of API settings into its own manifest for
 
 The preset picker links to the pinned guide and license. Schema v1 exports retain `author`, `licenseUrl`, and `modifications` alongside the existing `url`, `commit`, and `license` fields. These additions are optional so existing custom and exported v1 manifests still import. Source URLs from imported manifests remain untrusted metadata and are never fetched by the app.
 
+The full-screen preview scrolls to the selected preset's review. The review shows its target account and profile, counts changes, matches, and skipped entries, and shows the previous and proposed value for supported switches. The bundled references and their pinned revisions are shared by the picker, exports, and bulk tools. Applying a preset still requires an explicit action.
+
 ## Manifest (illustrative custom synthetic example; NOT upstream preset)
 ```json
 {

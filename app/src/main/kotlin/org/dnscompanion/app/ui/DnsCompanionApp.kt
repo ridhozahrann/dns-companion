@@ -132,6 +132,8 @@ fun DnsCompanionApp(
     var writeInProgress by remember { mutableStateOf(false) }
     var pendingMoreTool by remember { mutableStateOf<MoreTool?>(null) }
     var pendingLogsBlockedFilter by remember { mutableStateOf(false) }
+    var pendingInvestigation by remember { mutableStateOf<Pair<ProfileScope, String>?>(null) }
+    var homeQueryDetail by remember(state.selectedScope) { mutableStateOf<LogEntry?>(null) }
     var pendingLogsAutoLive by remember { mutableStateOf(false) }
     var pendingConfigCategory by remember { mutableStateOf<Int?>(null) }
     var showProfileSwitcher by remember { mutableStateOf(false) }
@@ -293,9 +295,11 @@ fun DnsCompanionApp(
                                 accounts.addDomainRule(target.scope, DomainListKind.ALLOWLIST, domain)
                             },
                             onViewBlockedLogs = {
+                                pendingInvestigation = null
                                 pendingLogsBlockedFilter = true
                                 selectTab(DashboardTab.LOGS)
                             },
+                            onInspectBlocked = { homeQueryDetail = it },
                             cachedRecentBlocked = activeScope?.let { recentBlockedCache[it] },
                             onRecentBlockedLoaded = { entries ->
                                 if (activeScope != null) {
@@ -323,6 +327,27 @@ fun DnsCompanionApp(
                             onQuickSwitchProfile = quickSwitchCallback,
                             onShowMessage = showMessage,
                         )
+                        val detail = homeQueryDetail
+                        if (detail != null && activeScope != null) {
+                            ModalBottomSheet(
+                                onDismissRequest = { homeQueryDetail = null },
+                                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                            ) {
+                                LogDetailSheetContent(
+                                    entry = detail,
+                                    onFilterByDomain = { domain ->
+                                        homeQueryDetail = null
+                                        if (state.selectedScope == activeScope) {
+                                            pendingInvestigation = activeScope to domain
+                                            pendingLogsBlockedFilter = true
+                                            selectTab(DashboardTab.LOGS)
+                                        }
+                                    },
+                                    onClose = { homeQueryDetail = null },
+                                    onShowMessage = showMessage,
+                                )
+                            }
+                        }
                     }
                     composable(DashboardTab.CONFIG.route) {
                         ActiveProfilePage(state, R.string.tab_config, selectProfile) { profile, label ->
@@ -363,7 +388,11 @@ fun DnsCompanionApp(
                                 clear = { accounts.clearLogs(profile.scope) },
                                 onAddDomainRule = { kind, domain -> accounts.addDomainRule(profile.scope, kind, domain) },
                                 initialBlockedFilter = pendingLogsBlockedFilter,
-                                onInitialFilterConsumed = { pendingLogsBlockedFilter = false },
+                                initialDomain = pendingInvestigation?.takeIf { it.first == profile.scope }?.second,
+                                onInitialFilterConsumed = {
+                                    pendingLogsBlockedFilter = false
+                                    pendingInvestigation = null
+                                },
                                 readDevices = { loadDevices(profile) },
                                 initialAutoLive = pendingLogsAutoLive,
                                 onInitialAutoLiveConsumed = { pendingLogsAutoLive = false },

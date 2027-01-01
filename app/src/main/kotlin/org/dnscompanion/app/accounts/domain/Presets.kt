@@ -66,12 +66,14 @@ data class PlannedPresetOperation(
     val operation: PresetOperation,
     val summary: String,
     val risk: PresetRisk,
+    val previousBoolean: Boolean? = null,
 )
 
 data class SkippedPresetOperation(
     val index: Int,
     val description: String,
     val reason: String,
+    val alreadyMatches: Boolean = false,
 )
 
 data class PresetPreview(
@@ -154,6 +156,7 @@ object PresetPlanner {
                                     index,
                                     "${op.path} = ${op.value}",
                                     "Already matches current configuration",
+                                    alreadyMatches = true,
                                 )
                         else ->
                             planned +=
@@ -162,6 +165,7 @@ object PresetPlanner {
                                     op,
                                     "Set ${op.path} to ${op.value}",
                                     PresetRisk.NORMAL,
+                                    previousBoolean = current.settings[setting],
                                 )
                     }
                 }
@@ -200,6 +204,7 @@ object PresetPlanner {
                                     index,
                                     "Add ${op.id} to ${op.collection}",
                                     "Already matches current configuration",
+                                    alreadyMatches = true,
                                 )
                         else ->
                             planned +=
@@ -233,6 +238,7 @@ object PresetPlanner {
                                     index,
                                     "Remove ${op.id} from ${op.collection}",
                                     "Already matches current configuration",
+                                    alreadyMatches = true,
                                 )
                         else ->
                             planned +=
@@ -274,6 +280,7 @@ object PresetPlanner {
                                     index,
                                     "Add $normalized to ${op.collection}",
                                     "Already matches current configuration",
+                                    alreadyMatches = true,
                                 )
                         else ->
                             planned +=
@@ -315,6 +322,7 @@ object PresetPlanner {
                                     index,
                                     "Remove $normalized from ${op.collection}",
                                     "Already matches current configuration",
+                                    alreadyMatches = true,
                                 )
                         else ->
                             planned +=
@@ -341,6 +349,7 @@ object PresetPlanner {
                                     index,
                                     "Set retention ${op.seconds}s",
                                     "Already matches current configuration",
+                                    alreadyMatches = true,
                                 )
                         else ->
                             planned +=
@@ -368,6 +377,7 @@ object PresetPlanner {
                                     index,
                                     "Set log location $loc",
                                     "Already matches current configuration",
+                                    alreadyMatches = true,
                                 )
                         else -> {
                             planned +=
