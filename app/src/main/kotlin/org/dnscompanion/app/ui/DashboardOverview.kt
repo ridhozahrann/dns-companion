@@ -516,39 +516,13 @@ internal fun QuickOverviewCard(
                             size = 104.dp,
                             strokeWidth = 12.dp,
                         )
-                        Column(
+                        MetricTile(
+                            label = stringResource(R.string.home_metric_total),
+                            value = formatter.format(total),
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            MetricTile(
-                                label = stringResource(R.string.home_metric_total),
-                                value = formatter.format(total),
-                                modifier = Modifier.fillMaxWidth(),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                MetricTile(
-                                    label = stringResource(R.string.home_metric_blocked),
-                                    value = if (blocked != null) formatter.format(blocked) else noData,
-                                    modifier = Modifier.weight(1f),
-                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                    labelColor = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.8f),
-                                )
-                                MetricTile(
-                                    label = stringResource(R.string.home_metric_allowed),
-                                    value = if (allowed != null) formatter.format(allowed) else noData,
-                                    modifier = Modifier.weight(1f),
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                )
-                            }
-                        }
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                     DonutLegendRow(blocked = blocked, allowed = allowed, total = total)
                 }

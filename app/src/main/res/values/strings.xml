@@ -349,7 +349,6 @@
     <string name="home_overview_title">Query overview</string>
     <string name="home_overview_period">Last 24 hours</string>
     <string name="home_metric_total">Total</string>
-    <string name="home_metric_blocked">Blocked</string>
     <string name="home_metric_allowed">Allowed</string>
     <string name="home_metric_no_data">No data</string>
     <string name="home_quick_actions">Quick actions</string>

@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsDisplayed
@@ -85,7 +86,9 @@ class ScreenshotGalleryTest {
                     clientIp = "192.0.2.12",
                     deviceName = "Pixel 9",
                     deviceId = "dev-1",
-                    reasons = listOf("Blocklist: OISD"),
+                    reasons = listOf("blocklist-fixture"),
+                    reasonNames = mapOf("blocklist-fixture" to "Example blocklist"),
+                    matchedDomain = "tracking.example",
                 ),
                 LogEntry(
                     timestamp = "2026-12-31T10:10:00Z",
@@ -164,17 +167,19 @@ class ScreenshotGalleryTest {
         compose.activityRule.scenario.onActivity { activity ->
             activity.setContent {
                 DnsCompanionTheme(darkTheme = true, dynamicColor = false) {
-                    LogsTab(
-                        profile = profile,
-                        accountLabel = "Personal",
-                        onSelectProfile = {},
-                        onWriteInProgress = {},
-                        read = { LogPage(blockedEntries, null, null) },
-                        stream = { flow {} },
-                        downloadCsv = { "" },
-                        clear = {},
-                        onOpenConfigCategory = {},
-                    )
+                    Surface {
+                        LogsTab(
+                            profile = profile,
+                            accountLabel = "Personal",
+                            onSelectProfile = {},
+                            onWriteInProgress = {},
+                            read = { LogPage(blockedEntries, null, null) },
+                            stream = { flow {} },
+                            downloadCsv = { "" },
+                            clear = {},
+                            onOpenConfigCategory = {},
+                        )
+                    }
                 }
             }
         }
@@ -183,23 +188,32 @@ class ScreenshotGalleryTest {
         }
         compose.onNodeWithText("telemetry.ads.example").performClick()
         compose.onNodeWithText(compose.activity.getString(R.string.logs_detail_title)).assertIsDisplayed()
-        saveScreenshot("04_logs_detail_dark.png")
+        saveScreenshot("04_logs_detail_dark.png", includeModal = true)
     }
 
-    private fun saveScreenshot(filename: String) {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private fun saveScreenshot(
+        filename: String,
+        includeModal: Boolean = false,
+    ) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
         val output =
             InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")?.let(::File)
                 ?: checkNotNull(context.getExternalFilesDir(Environment.DIRECTORY_PICTURES))
         val dir = File(output, "screenshots")
         check(dir.isDirectory || dir.mkdirs()) { "Could not create screenshot output directory" }
         val file = File(dir, filename)
+        compose.waitForIdle()
         val bitmap =
-            compose
-                .onAllNodes(isRoot())
-                .onLast()
-                .captureToImage()
-                .asAndroidBitmap()
+            if (includeModal) {
+                checkNotNull(instrumentation.uiAutomation.takeScreenshot()) { "Could not capture the detail sheet" }
+            } else {
+                compose
+                    .onAllNodes(isRoot())
+                    .onLast()
+                    .captureToImage()
+                    .asAndroidBitmap()
+            }
         FileOutputStream(file).use { stream ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
         }
