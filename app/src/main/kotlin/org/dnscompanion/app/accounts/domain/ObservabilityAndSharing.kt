@@ -3,6 +3,7 @@
 package org.dnscompanion.app.accounts.domain
 
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
 
 enum class AnalyticsDimension(
     val path: String,
@@ -27,6 +28,7 @@ data class AnalyticsQuery(
     val device: String? = null,
     val limit: Int? = null,
     val cursor: String? = null,
+    val blockedIntervalSeconds: Long? = null,
 )
 
 data class AnalyticsEntry(
@@ -39,6 +41,13 @@ data class AnalyticsPage(
     val dimension: AnalyticsDimension,
     val entries: List<AnalyticsEntry>,
     val nextCursor: String?,
+    val blockedBuckets: List<BlockedQueryBucket> = emptyList(),
+)
+
+data class BlockedQueryBucket(
+    val from: Instant,
+    val to: Instant,
+    val count: Long,
 )
 
 const val MAX_LIVE_LOG_BUFFER = 500

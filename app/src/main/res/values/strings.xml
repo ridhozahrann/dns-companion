@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <resources>
+    <string name="analytics_blocked_trend">Blocked queries over time</string>
+    <string name="analytics_blocked_trend_empty">No blocked queries in this time range.</string>
+    <string name="analytics_blocked_trend_hint">Select a bar to inspect blocked queries in that interval.</string>
+    <string name="analytics_view_blocked_logs">View blocked queries</string>
+    <string name="analytics_blocked_bucket">%1$s to %2$s, blocked queries: %3$s</string>
+    <string name="logs_investigation_window">Time range: %1$s – %2$s</string>
     <string name="app_name">DNS Companion</string>
     <string name="welcome_heading">Welcome to DNS Companion</string>
     <string name="welcome_description">An independent Android app for managing NextDNS profiles. DNS Companion is not affiliated with NextDNS.</string>

@@ -81,6 +81,7 @@ import org.dnscompanion.app.accounts.domain.AnalyticsEntry
 import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.LogEntry
+import org.dnscompanion.app.accounts.domain.LogsQuery
 import org.dnscompanion.app.accounts.domain.ProfileConfiguration
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileScope
@@ -132,7 +133,7 @@ fun DnsCompanionApp(
     var writeInProgress by remember { mutableStateOf(false) }
     var pendingMoreTool by remember { mutableStateOf<MoreTool?>(null) }
     var pendingLogsBlockedFilter by remember { mutableStateOf(false) }
-    var pendingInvestigation by remember { mutableStateOf<Pair<ProfileScope, String>?>(null) }
+    var pendingInvestigation by remember { mutableStateOf<Pair<ProfileScope, LogsQuery>?>(null) }
     var homeQueryDetail by remember(state.selectedScope) { mutableStateOf<LogEntry?>(null) }
     var pendingLogsAutoLive by remember { mutableStateOf(false) }
     var pendingConfigCategory by remember { mutableStateOf<Int?>(null) }
@@ -205,6 +206,7 @@ fun DnsCompanionApp(
     LaunchedEffect(shortcutAction) {
         when (shortcutAction) {
             ACTION_RECENTLY_BLOCKED -> {
+                pendingInvestigation = null
                 pendingLogsBlockedFilter = true
                 onShortcutConsumed()
                 if (!writeInProgress) selectTab(DashboardTab.LOGS)
@@ -338,7 +340,7 @@ fun DnsCompanionApp(
                                     onFilterByDomain = { domain ->
                                         homeQueryDetail = null
                                         if (state.selectedScope == activeScope) {
-                                            pendingInvestigation = activeScope to domain
+                                            pendingInvestigation = activeScope to LogsQuery(search = domain)
                                             pendingLogsBlockedFilter = true
                                             selectTab(DashboardTab.LOGS)
                                         }
@@ -372,11 +374,26 @@ fun DnsCompanionApp(
                                 read = { accounts.readAnalytics(profile.scope, it) },
                                 readDevices = { loadDevices(profile) },
                                 onQuickSwitchProfile = quickSwitchCallback,
+                                onOpenBucket = { history ->
+                                    if (state.selectedScope == profile.scope) {
+                                        pendingInvestigation = profile.scope to history
+                                        pendingLogsBlockedFilter = true
+                                        selectTab(DashboardTab.LOGS)
+                                    }
+                                },
                             )
                         }
                     }
                     composable(DashboardTab.LOGS.route) {
                         ActiveProfilePage(state, R.string.logs_open, selectProfile) { profile, label ->
+                            val investigation = pendingInvestigation
+                            val matchesProfile = investigation == null || investigation.first == profile.scope
+                            LaunchedEffect(profile.scope, investigation) {
+                                if (!matchesProfile) {
+                                    pendingInvestigation = null
+                                    pendingLogsBlockedFilter = false
+                                }
+                            }
                             LogsTab(
                                 profile = profile,
                                 accountLabel = label,
@@ -387,8 +404,8 @@ fun DnsCompanionApp(
                                 downloadCsv = { accounts.downloadLogsCsv(profile.scope) },
                                 clear = { accounts.clearLogs(profile.scope) },
                                 onAddDomainRule = { kind, domain -> accounts.addDomainRule(profile.scope, kind, domain) },
-                                initialBlockedFilter = pendingLogsBlockedFilter,
-                                initialDomain = pendingInvestigation?.takeIf { it.first == profile.scope }?.second,
+                                initialBlockedFilter = pendingLogsBlockedFilter && matchesProfile,
+                                initialHistory = investigation?.takeIf { it.first == profile.scope }?.second,
                                 onInitialFilterConsumed = {
                                     pendingLogsBlockedFilter = false
                                     pendingInvestigation = null

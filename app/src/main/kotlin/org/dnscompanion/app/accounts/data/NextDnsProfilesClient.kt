@@ -503,18 +503,28 @@ internal class NextDnsProfilesClient(
         credential: AccountCredential,
         query: AnalyticsQuery,
     ): AnalyticsPage {
+        val interval = query.blockedIntervalSeconds
+        if (interval != null && (interval <= 0 || query.dimension != AnalyticsDimension.STATUS)) {
+            throw AccountFailure(AccountError.API_RESPONSE)
+        }
         val builder =
             profileUrl(scope, credential)
                 .newBuilder()
                 .addPathSegment("analytics")
-                .addPathSegment(query.dimension.path)
+                .addPathSegment(if (interval == null) query.dimension.path else "status;series")
                 .addQueryParameter("from", query.from)
+        interval?.let { builder.addQueryParameter("interval", it.toString()) }
         query.to?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("to", it) }
         query.device?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("device", it) }
         query.limit?.let { builder.addQueryParameter("limit", it.toString()) }
         query.cursor?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("cursor", it) }
         return exchangeEnvelope(builder.build(), credential, scope) { envelope ->
-            readAnalyticsPage(query.dimension, requireData(envelope.data), envelope.meta)
+            val data = requireData(envelope.data)
+            if (interval == null) {
+                readAnalyticsPage(query.dimension, data, envelope.meta)
+            } else {
+                readBlockedSeries(query, data, envelope.meta, interval)
+            }
         }
     }
 

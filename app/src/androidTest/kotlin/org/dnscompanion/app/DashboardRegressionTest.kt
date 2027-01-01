@@ -9,10 +9,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -50,6 +52,7 @@ import java.nio.file.Files
 import java.security.KeyStore
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class DashboardRegressionTest {
@@ -124,6 +127,20 @@ class DashboardRegressionTest {
             assertResult("related.${homeProfile.logDomain}", listOf(workPrimary.logDomain))
             openTab("home")
             assertDashboardShows(homeProfile, fixtures.home, workPrimary, workSecondary)
+            openTab("analytics")
+            val allDevices = label(R.string.filter_all_devices)
+            waitForText(allDevices)
+            scrollTo(allDevices)
+            compose.onNodeWithText(allDevices).performClick()
+            compose.onNodeWithText("Fixture laptop").performClick()
+            scrollTo(label(R.string.analytics_blocked_trend))
+            val spike = "blocked queries: 90"
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodes(hasContentDescription(spike, substring = true)).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription(spike, substring = true).performClick()
+            compose.onNodeWithTag("tab-logs").assertIsSelected()
+            assertResult("spike.${homeProfile.logDomain}", listOf(workPrimary.logDomain))
 
             openAccountsFromLogs()
             compose.onNodeWithText(fixtures.work.label).performClick()
@@ -267,13 +284,20 @@ private class DashboardFixtures {
         )
 
     // Every request terminates here. Fixture selection uses the credential and URL, independently of the scope tags.
+    private val laptopWindow = AtomicReference<Pair<String, String>?>(null)
+
     fun answer(request: Request): Response {
         val account = listOf(home, work).singleOrNull { it.key.value == request.header("X-Api-Key") }
         val data =
             account
                 ?.takeIf { request.method == "GET" && request.url.host == "api.nextdns.io" }
                 ?.let { fixtureData(request, it) }
-        val body = if (data == null) """{"errors":[{"code":"unknownFixture"}]}""" else """{"data":$data}"""
+        val body =
+            when {
+                data == null -> """{"errors":[{"code":"unknownFixture"}]}"""
+                request.url.pathSegments.last() == "status;series" -> data
+                else -> """{"data":$data}"""
+            }
         return Response
             .Builder()
             .request(request)
@@ -299,11 +323,34 @@ private class DashboardFixtures {
         return when (path.drop(2)) {
             emptyList<String>() -> """{"id":"${profile.id}","name":"${profile.configurationName}"}"""
             listOf("analytics", "status") -> """[{"id":"default","name":"${profile.analyticsLabel}","queries":42}]"""
+            listOf("analytics", "devices") -> """[{"id":"fixture-laptop","name":"Fixture laptop","queries":90}]"""
+            listOf("analytics", "status;series") -> {
+                val from = request.url.queryParameter("from") ?: return null
+                val interval = request.url.queryParameter("interval")?.toLongOrNull() ?: return null
+                val laptop = request.url.queryParameter("device") == "fixture-laptop"
+                if (laptop) laptopWindow.set(from to Instant.parse(from).plusSeconds(interval).toString())
+                val count = if (laptop) 90 else 12
+                """{"data":[{"status":"blocked","queries":[$count]}],"meta":{"series":{"times":["$from"],"interval":$interval}}}"""
+            }
             listOf("logs") -> {
                 val status = request.url.queryParameter("status")
                 val search = request.url.queryParameter("search")
                 if (search != null && (search != profile.logDomain || status != "blocked")) return "[]"
-                val domain = if (search == null) profile.logDomain else "related.${profile.logDomain}"
+                val from = request.url.queryParameter("from")
+                val domain =
+                    when {
+                        from != null -> {
+                            val window = from to request.url.queryParameter("to")
+                            if (window != laptopWindow.get() || request.url.queryParameter("device") != "fixture-laptop" ||
+                                request.url.queryParameter("raw") != "true" || status != "blocked"
+                            ) {
+                                return "[]"
+                            }
+                            "spike.${profile.logDomain}"
+                        }
+                        search != null -> "related.${profile.logDomain}"
+                        else -> profile.logDomain
+                    }
                 """
                 [{
                     "timestamp":"2026-01-01T00:00:00Z",

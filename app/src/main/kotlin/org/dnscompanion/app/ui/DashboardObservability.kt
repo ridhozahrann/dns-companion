@@ -90,6 +90,7 @@ import org.dnscompanion.app.accounts.domain.AnalyticsDimension
 import org.dnscompanion.app.accounts.domain.AnalyticsEntry
 import org.dnscompanion.app.accounts.domain.AnalyticsPage
 import org.dnscompanion.app.accounts.domain.AnalyticsQuery
+import org.dnscompanion.app.accounts.domain.BlockedQueryBucket
 import org.dnscompanion.app.accounts.domain.DomainListKind
 import org.dnscompanion.app.accounts.domain.LiveLogBuffer
 import org.dnscompanion.app.accounts.domain.LogEntry
@@ -127,6 +128,7 @@ internal fun AnalyticsTab(
     read: suspend (AnalyticsQuery) -> AnalyticsPage,
     readDevices: (suspend () -> List<AnalyticsEntry>)? = null,
     onQuickSwitchProfile: (() -> Unit)? = null,
+    onOpenBucket: ((LogsQuery) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(AnalyticsRange.DAY) }
@@ -137,6 +139,31 @@ internal fun AnalyticsTab(
     var page by remember { mutableStateOf<AnalyticsPage?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<AccountError?>(null) }
+    var trendRetry by remember { mutableIntStateOf(0) }
+    val trendQuery =
+        query?.takeIf { onOpenBucket != null }?.copy(
+            dimension = AnalyticsDimension.STATUS,
+            cursor = null,
+            limit = null,
+            blockedIntervalSeconds =
+                when (range) {
+                    AnalyticsRange.HOUR -> 300
+                    AnalyticsRange.DAY -> 7200
+                    AnalyticsRange.WEEK, AnalyticsRange.MONTH -> 86400
+                },
+        )
+    var trend by remember(trendQuery, trendRetry) { mutableStateOf<List<BlockedQueryBucket>?>(null) }
+    var trendError by remember(trendQuery, trendRetry) { mutableStateOf<AccountError?>(null) }
+
+    LaunchedEffect(trendQuery, trendRetry) {
+        if (trendQuery != null) {
+            try {
+                trend = read(trendQuery).blockedBuckets
+            } catch (failure: AccountFailure) {
+                trendError = failure.error
+            }
+        }
+    }
 
     fun load(request: AnalyticsQuery) {
         if (loading) return
@@ -156,7 +183,7 @@ internal fun AnalyticsTab(
     }
 
     fun refresh(deviceOverride: String? = selectedDeviceId) {
-        val now = Instant.now()
+        val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
         load(
             AnalyticsQuery(
                 dimension = dimension,
@@ -337,6 +364,27 @@ internal fun AnalyticsTab(
                     }
                 }
             }
+            if (trendQuery != null && onOpenBucket != null) {
+                item {
+                    BlockedTrendCard(
+                        buckets = trend,
+                        error = trendError,
+                        daily = trendQuery.blockedIntervalSeconds == 86400L,
+                        onRetry = { trendRetry++ },
+                        onOpen = { bucket ->
+                            onOpenBucket(
+                                LogsQuery(
+                                    from = bucket.from.toString(),
+                                    to = bucket.to.toString(),
+                                    device = trendQuery.device,
+                                    status = LogStatus.BLOCKED.parameter,
+                                    raw = true,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -434,7 +482,7 @@ internal fun LogsTab(
     clear: suspend () -> Unit,
     onAddDomainRule: (suspend (DomainListKind, String) -> SettingUpdateOutcome)? = null,
     initialBlockedFilter: Boolean = false,
-    initialDomain: String? = null,
+    initialHistory: LogsQuery? = null,
     onInitialFilterConsumed: () -> Unit = {},
     readDevices: (suspend () -> List<AnalyticsEntry>)? = null,
     initialAutoLive: Boolean = false,
@@ -462,6 +510,7 @@ internal fun LogsTab(
     var showClear by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var selectedEntry by remember { mutableStateOf<LogEntry?>(null) }
+    var historyWindow by remember { mutableStateOf<LogsQuery?>(null) }
 
     fun stopLive() {
         val job = liveJob
@@ -474,10 +523,12 @@ internal fun LogsTab(
         searchOverride: String = search,
         deviceOverride: String? = selectedDeviceId,
     ) = LogsQuery(
-        to = Instant.now().toString(),
+        from = historyWindow?.from,
+        to = historyWindow?.to ?: Instant.now().toString(),
         device = deviceOverride,
         search = searchOverride.ifBlank { null },
         status = status.parameter,
+        raw = historyWindow?.raw == true,
     )
 
     fun load(request: LogsQuery) {
@@ -529,12 +580,13 @@ internal fun LogsTab(
                 }
         }
     }
-    LaunchedEffect(initialBlockedFilter, initialDomain, loading, clearing) {
+    LaunchedEffect(initialBlockedFilter, initialHistory, loading, clearing) {
         if (initialBlockedFilter && !loading && !clearing) {
             stopLive()
             status = LogStatus.BLOCKED
-            selectedDeviceId = null
-            search = initialDomain.orEmpty()
+            historyWindow = initialHistory?.takeIf { it.from != null && it.to != null }
+            selectedDeviceId = initialHistory?.device
+            search = initialHistory?.search.orEmpty()
             onInitialFilterConsumed()
             load(newQuery())
         }
@@ -581,7 +633,7 @@ internal fun LogsTab(
 
     val live = liveJob != null
     val canFilter = !loading && !clearing && !live
-    val hasFilters = query?.let { it.search != null || it.device != null || it.status != null } == true
+    val hasFilters = query?.let { it.search != null || it.device != null || it.status != null || it.from != null } == true
     val entries = if (live) liveEntries else page?.entries.orEmpty()
     val listState = rememberLazyListState()
     val focusManager = LocalFocusManager.current
@@ -623,6 +675,18 @@ internal fun LogsTab(
                     )
                 }
                 item {
+                    historyWindow?.let { history ->
+                        if (!live) {
+                            Text(
+                                stringResource(
+                                    R.string.logs_investigation_window,
+                                    formatLogTimestamp(requireNotNull(history.from)),
+                                    formatLogTimestamp(requireNotNull(history.to)),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
@@ -708,12 +772,13 @@ internal fun LogsTab(
                                     search = ""
                                     status = LogStatus.ALL
                                     selectedDeviceId = null
+                                    historyWindow = null
                                     load(newQuery())
                                 },
                                 enabled = canFilter,
                             ) { Text(stringResource(R.string.logs_reset_filters)) }
                         }
-                        if (devices.isNotEmpty()) {
+                        if (devices.isNotEmpty() || selectedDeviceId != null) {
                             DeviceFilterMenu(
                                 devices = devices,
                                 selectedDeviceId = selectedDeviceId,
@@ -1298,7 +1363,7 @@ private fun DeviceFilterMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val allLabel = stringResource(R.string.filter_all_devices)
-    val selectedName = devices.firstOrNull { it.id == selectedDeviceId }?.let { it.label ?: it.id }
+    val selectedName = devices.firstOrNull { it.id == selectedDeviceId }?.label ?: selectedDeviceId
     val buttonLabel =
         if (selectedName != null) {
             stringResource(R.string.filter_device_label, selectedName)

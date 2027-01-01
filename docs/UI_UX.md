@@ -25,6 +25,8 @@ The five Material 3 tabs share one active account and profile. Config, Analytics
 
 ## Required screen anatomy
 
+**Blocked queries over time** uses the current Analytics time range and device. Select a bar with blocked queries to open Logs for that interval and the same profile and device. Logs displays the time window and retains it during refresh and paging. **Reset filters** clears the time window.
+
 Tap a query under **Recently blocked** to open its detail on Home. The domain is the heading. The result, readable rule names, and matched domain appear before diagnostic metadata when available. **View related queries** opens blocked history scoped to that account, profile, and domain. Logs distinguishes filtered empty results from empty history and offers a retry or filter reset when applicable.
 Settings rows: label, concise effect, switch/current value, inline pending/error state. High-risk actions show review sheet or full-screen diff. Preset cards show title/source/version/variant and skipped fields, not decorative badges. Logs detail shows only available fields; user can select domain rule after warning. Analytics charts label units and period; no fabricated metrics or zero for missing data.
 Compare: changed-only toggle, side-by-side values where space permits, stacked values on compact phone; explicit selection for copy. Bulk: targets with account+profile+role, planned operation, skipped reason; progress and final summary. Backup import: file picker, validate, preview, target, apply. Setup: resolver values, copy, open OS settings where compatible, fallback manual instructions; do not claim connection.

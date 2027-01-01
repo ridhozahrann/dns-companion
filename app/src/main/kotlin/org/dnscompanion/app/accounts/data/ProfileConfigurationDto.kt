@@ -19,6 +19,8 @@ import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AnalyticsDimension
 import org.dnscompanion.app.accounts.domain.AnalyticsEntry
 import org.dnscompanion.app.accounts.domain.AnalyticsPage
+import org.dnscompanion.app.accounts.domain.AnalyticsQuery
+import org.dnscompanion.app.accounts.domain.BlockedQueryBucket
 import org.dnscompanion.app.accounts.domain.CatalogEntry
 import org.dnscompanion.app.accounts.domain.LogEntry
 import org.dnscompanion.app.accounts.domain.LogPage
@@ -34,6 +36,7 @@ import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
 import org.dnscompanion.app.accounts.domain.RecreationSchedule
 import org.dnscompanion.app.accounts.domain.RecreationWindow
 import java.time.DayOfWeek
+import java.time.Instant
 
 internal fun ProfileSetting.securityApiField(): String? =
     when (this) {
@@ -180,6 +183,37 @@ internal fun readAnalyticsPage(
         }
     val cursor = (meta as? JsonObject)?.section("pagination")?.stringField("cursor")
     return AnalyticsPage(dimension = dimension, entries = entries, nextCursor = cursor)
+}
+
+internal fun readBlockedSeries(
+    query: AnalyticsQuery,
+    data: JsonElement,
+    meta: JsonElement?,
+    interval: Long,
+): AnalyticsPage {
+    val rows = data as? JsonArray ?: throw AccountFailure(AccountError.API_RESPONSE)
+    val series = (meta as? JsonObject)?.section("series") ?: throw AccountFailure(AccountError.API_RESPONSE)
+    val times = series["times"] as? JsonArray ?: throw AccountFailure(AccountError.API_RESPONSE)
+    val empty = AnalyticsPage(AnalyticsDimension.STATUS, emptyList(), null)
+    if (times.isEmpty() && rows.isEmpty()) return empty
+    if ((series["interval"] as? JsonPrimitive)?.longOrNull != interval) throw AccountFailure(AccountError.API_RESPONSE)
+
+    val blocked = rows.filterIsInstance<JsonObject>().firstOrNull { it.stringField("status") == "blocked" } ?: return empty
+    val counts = blocked["queries"] as? JsonArray ?: throw AccountFailure(AccountError.API_RESPONSE)
+    if (counts.size != times.size) throw AccountFailure(AccountError.API_RESPONSE)
+    val start = runCatching { Instant.parse(query.from) }.getOrNull() ?: throw AccountFailure(AccountError.API_RESPONSE)
+    val end = runCatching { Instant.parse(query.to.orEmpty()) }.getOrNull() ?: throw AccountFailure(AccountError.API_RESPONSE)
+    val buckets =
+        times.mapIndexed { index, value ->
+            val time = (value as? JsonPrimitive)?.contentOrNull ?: throw AccountFailure(AccountError.API_RESPONSE)
+            val from = runCatching { Instant.parse(time) }.getOrNull() ?: throw AccountFailure(AccountError.API_RESPONSE)
+            val to = runCatching { from.plusSeconds(interval) }.getOrNull() ?: throw AccountFailure(AccountError.API_RESPONSE)
+            val count = (counts[index] as? JsonPrimitive)?.longOrNull ?: throw AccountFailure(AccountError.API_RESPONSE)
+            if (count < 0 || from < start || to > end) throw AccountFailure(AccountError.API_RESPONSE)
+            BlockedQueryBucket(from, to, count)
+        }
+    if (buckets.zipWithNext().any { (earlier, later) -> earlier.to > later.from }) throw AccountFailure(AccountError.API_RESPONSE)
+    return empty.copy(blockedBuckets = buckets)
 }
 
 internal fun readLogPage(

@@ -62,6 +62,7 @@ Parental toggles send a single boolean (`safeSearch`, `youtubeRestrictedMode`, `
 Logs retain each documented reason's display name alongside its stable ID and render the optional `matched` domain when present. The history request from Home uses the documented status and domain search filters for the selected profile. No additional endpoint is required.
 
 - **F08 Analytics:** `GET /profiles/{profile}/analytics/{dimension}` preserves `null` vs `0` query counts and opaque `meta.pagination.cursor`.
+- The blocked trend reads `GET /profiles/{profile}/analytics/status;series` with the breakdown's UTC window and device filter. The returned bucket starts and interval define the bounds for the blocked, raw Logs drill-down. [NextDNS time series](https://docs.nextdns.io/api-reference/analytics/time-series)
 - **F09 Logs:** `GET /profiles/{profile}/logs` keeps all privacy-omittable fields nullable and captures `meta.stream.id`. `GET /profiles/{profile}/logs/stream` runs via a cancellable SSE `callbackFlow` into a bounded 500-entry in-memory buffer without deduplicating distinct entries by event ID. `GET /profiles/{profile}/logs/download?redirect=0` fetches the CSV URL via a separate unauthenticated `OkHttpClient` so `X-Api-Key` is never forwarded. `DELETE /profiles/{profile}/logs` requires owner/editor and explicit irreversible confirmation.
 - **F14 Sharing:** Owner-only `GET`/`POST`/`PATCH`/`DELETE /profiles/{profile}/access` with URL-encoded email path segments, 50-member limit, role re-read verification, and explicit revoke confirmation.
 
