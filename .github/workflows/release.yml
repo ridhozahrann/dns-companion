@@ -4,9 +4,25 @@ name: Manual release build
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish GitHub Release with APK and SHA256SUMS.txt'
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: 'Existing Git tag for the release (defaults to ref name)'
+        type: string
+        required: false
+        default: ''
+      prune_old_releases:
+        description: 'Delete older GitHub Releases after publishing (keeps Git tags)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   release:
@@ -52,3 +68,25 @@ jobs:
           path: ${{ runner.temp }}/release-artifacts/
           if-no-files-found: error
           retention-days: 14
+      - name: Publish GitHub Release
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_INPUT: ${{ inputs.release_tag }}
+          PRUNE_OLD: ${{ inputs.prune_old_releases }}
+        run: |
+          TAG="${TAG_INPUT:-${GITHUB_REF_NAME}}"
+          gh release create "$TAG" \
+            "$RUNNER_TEMP/release-artifacts/"*.apk \
+            "$RUNNER_TEMP/release-artifacts/SHA256SUMS.txt" \
+            --title "DNS Companion $TAG" \
+            --latest \
+            --generate-notes
+          if [ "$PRUNE_OLD" = "true" ]; then
+            gh release list --limit 100 --json tagName --jq '.[].tagName' | while read -r old_tag; do
+              if [ -n "$old_tag" ] && [ "$old_tag" != "$TAG" ]; then
+                echo "Deleting old release $old_tag (keeping Git tag)"
+                gh release delete "$old_tag" --yes
+              fi
+            done
+          fi
