@@ -28,6 +28,7 @@ import okio.BufferedSink
 import org.dnscompanion.app.accounts.domain.AccountError
 import org.dnscompanion.app.accounts.domain.AccountFailure
 import org.dnscompanion.app.accounts.domain.AccountId
+import org.dnscompanion.app.accounts.domain.AnalyticsDimension
 import org.dnscompanion.app.accounts.domain.AnalyticsPage
 import org.dnscompanion.app.accounts.domain.AnalyticsQuery
 import org.dnscompanion.app.accounts.domain.CatalogEntry
