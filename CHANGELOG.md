@@ -5,6 +5,19 @@ This project adheres to Semantic Versioning once the first stable release is tag
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-02
+
+### Added
+- Tap a blocked interval in Analytics to open Logs for the same time range, device, and profile.
+- Open Device Activity from Analytics or Logs to see frequently queried domains and recent blocks for that device.
+- Save device and status filters locally per profile, and view log rows and their details side by side on wide screens.
+- Check the active Android network's Private DNS hostname from Setup, with advanced resolver details available on demand.
+
+### Improved
+- Open a query from Recently blocked to see its rule name, matched domain when provided, and related queries.
+- Jump from Config search to the relevant setting and inspect per-profile changes during bulk preflight. Yokoffing and Khanh presets retain their source, revision, and license links.
+- Restore emulator screenshot uploads in Android checks, including the query detail sheet.
+
 ## [0.5.0] - 2026-12-31
 
 ### Added

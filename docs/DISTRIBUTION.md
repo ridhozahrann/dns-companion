@@ -1,6 +1,6 @@
 # Distribution and releases
 
-Approved channels are GitHub Releases and F-Droid. The app is free and the source is GPL-3.0. Development currently takes place in the private GitHub repository. App name and package availability remain subject to release review.
+Approved channels are GitHub Releases and F-Droid. The app is free and the source is GPL-3.0. Development takes place in the public GitHub repository. App name and package availability remain subject to release review.
 
 ## GitHub
 Keep routine debug builds in GitHub Actions artifacts with 14-day retention. Reserve GitHub Releases for maintainer-approved versioned milestones. For each release, tag the matching source, maintain release notes and the supported API revision, and attach a signed APK and SHA-256 checksum. Keep release signing secrets offline or in protected CI. Verify a clean build, installation, and upgrade. Confirm the package ID and signing-key continuity before the first release.
