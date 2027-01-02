@@ -133,6 +133,7 @@ internal fun ProfileDetailsScreen(
     onUpdateLogLocation: ((String) -> Unit)? = null,
 ) {
     var activeCategory by remember(profile.scope) { mutableStateOf<Int?>(null) }
+    var focusedSetting by remember(profile.scope) { mutableStateOf<Int?>(null) }
     var pickerKind by remember { mutableStateOf<PrivacyCatalogKind?>(null) }
     var parentalPickerKind by remember { mutableStateOf<ParentalCatalogKind?>(null) }
     var editingRecreation by remember { mutableStateOf(false) }
@@ -163,12 +164,17 @@ internal fun ProfileDetailsScreen(
 
     LaunchedEffect(initialCategoryRes, configuration) {
         if (initialCategoryRes != null && configuration != null) {
+            focusedSetting = null
             activeCategory = initialCategoryRes
             onInitialCategoryConsumed()
         }
     }
 
-    BackHandler(enabled = selectedCategory != null) { activeCategory = null }
+    val backToCategories = {
+        focusedSetting = null
+        activeCategory = null
+    }
+    BackHandler(enabled = selectedCategory != null, onBack = backToCategories)
 
     PullToRefreshBox(
         isRefreshing = state is ProfileDetailsState.Loading,
@@ -318,12 +324,10 @@ internal fun ProfileDetailsScreen(
                                 GlobalSettingsSearchResults(
                                     query = query,
                                     config = configuration,
-                                    profileRole = profile.role,
-                                    isBusy = isBusy,
-                                    onToggleSecurity = onToggleSecurity,
-                                    onTogglePrivacy = onTogglePrivacy,
-                                    onToggleParental = onToggleParental,
-                                    onToggleSettings = onToggleSettings,
+                                    onOpen = { category, setting ->
+                                        focusedSetting = setting
+                                        activeCategory = category
+                                    },
                                 )
                             }
                         } else {
@@ -339,7 +343,7 @@ internal fun ProfileDetailsScreen(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BackActionButton(
-                                onClick = { activeCategory = null },
+                                onClick = backToCategories,
                                 labelRes = R.string.config_categories_back,
                             )
                             Text(
@@ -347,6 +351,11 @@ internal fun ProfileDetailsScreen(
                                 modifier = Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.headlineSmall,
                             )
+                            if (focusedSetting != null) {
+                                TextButton(onClick = { focusedSetting = null }) {
+                                    Text(stringResource(R.string.config_filter_all_settings))
+                                }
+                            }
                         }
                     }
                     if (!profile.role.canEditConfiguration()) {
@@ -370,6 +379,7 @@ internal fun ProfileDetailsScreen(
                     }
                     configurationCategoryDetail(
                         categoryRes = currentCategory,
+                        focusedSetting = focusedSetting,
                         config = configuration,
                         profileRole = profile.role,
                         isBusy = isBusy,
@@ -613,20 +623,28 @@ private data class CategoryItemSpec(
 private fun GlobalSettingsSearchResults(
     query: String,
     config: ProfileConfiguration,
-    profileRole: ProfileRole,
-    isBusy: Boolean,
-    onToggleSecurity: ((ProfileSetting, Boolean) -> Unit)?,
-    onTogglePrivacy: ((ProfileSetting, Boolean) -> Unit)?,
-    onToggleParental: ((ProfileSetting, Boolean) -> Unit)?,
-    onToggleSettings: ((ProfileSetting, Boolean) -> Unit)?,
+    onOpen: (Int, Int) -> Unit,
 ) {
-    val matches = mutableListOf<ProfileSetting>()
+    val matches = mutableListOf<Triple<Int, Int, String>>()
     for (setting in ProfileSetting.entries) {
         if (setting.group !in config.availableGroups) continue
         val title = stringResource(setting.label())
         val description = stringResource(setting.descriptionRes())
         if (title.contains(query, ignoreCase = true) || description.contains(query, ignoreCase = true)) {
-            matches += setting
+            matches += Triple(setting.group.label(), setting.label(), flagLabel(config.settings[setting]))
+        }
+    }
+    if (ProfileGroup.SETTINGS in config.availableGroups) {
+        if (stringResource(R.string.config_retention).contains(query, ignoreCase = true)) {
+            matches += Triple(R.string.config_settings, R.string.config_retention, retentionLabel(config.retentionSeconds))
+        }
+        if (stringResource(R.string.config_location).contains(query, ignoreCase = true)) {
+            matches +=
+                Triple(
+                    R.string.config_settings,
+                    R.string.config_location,
+                    config.logLocation ?: stringResource(R.string.configuration_unavailable),
+                )
         }
     }
     if (matches.isEmpty()) {
@@ -639,46 +657,29 @@ private fun GlobalSettingsSearchResults(
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        matches.forEachIndexed { index, setting ->
-            val current = config.settings[setting]
-            val isPreview = setting.isPreview()
-            val toggle =
-                when (setting.group) {
-                    ProfileGroup.SECURITY -> onToggleSecurity
-                    ProfileGroup.PRIVACY -> onTogglePrivacy
-                    ProfileGroup.PARENTAL -> onToggleParental
-                    ProfileGroup.SETTINGS -> onToggleSettings
-                }
+        matches.forEachIndexed { index, (category, setting, value) ->
             GroupedCardItem(
                 isFirst = index == 0,
                 isLast = index == matches.lastIndex,
             ) {
-                if (profileRole.canEditConfiguration() && current != null && toggle != null) {
-                    SettingSwitchRow(
-                        label = stringResource(setting.label()),
-                        description = stringResource(setting.descriptionRes()),
-                        checked = current,
-                        enabled = !isBusy,
-                        isPreview = isPreview,
-                        onCheckedChange = { toggle(setting, it) },
-                    )
-                } else {
-                    ValueRow(
-                        label = stringResource(setting.label()),
-                        value = flagLabel(current),
-                        description = stringResource(setting.descriptionRes()),
-                        isPreview = isPreview,
-                    )
-                }
+                CategoryRowItem(
+                    iconRes = R.drawable.ic_ui_settings,
+                    title = stringResource(setting),
+                    subtitle = stringResource(R.string.config_search_result_summary, stringResource(category), value),
+                    onClick = { onOpen(category, setting) },
+                )
             }
         }
     }
 }
 
-private fun ProfileSetting.isPreview(): Boolean =
-    this == ProfileSetting.DATA_DROP ||
-        this == ProfileSetting.RESIDENTIAL_HOSTING ||
-        this == ProfileSetting.DNS_PAYLOAD
+@Composable
+private fun retentionLabel(seconds: Long?): String =
+    if (seconds == null) {
+        stringResource(R.string.configuration_unavailable)
+    } else {
+        pluralStringResource(R.plurals.config_seconds, seconds.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), seconds)
+    }
 
 @Composable
 private fun ConfigurationCategoryHub(
@@ -808,6 +809,7 @@ private fun settingsSummary(
 
 private fun LazyListScope.configurationCategoryDetail(
     @StringRes categoryRes: Int,
+    @StringRes focusedSetting: Int?,
     config: ProfileConfiguration,
     profileRole: ProfileRole,
     isBusy: Boolean,
@@ -857,7 +859,7 @@ private fun LazyListScope.configurationCategoryDetail(
         if (group !in config.availableGroups) {
             emptyRow(R.string.configuration_unavailable)
         } else {
-            if (group == ProfileGroup.SECURITY) {
+            if (group == ProfileGroup.SECURITY && focusedSetting == null) {
                 item {
                     DashboardSectionCard(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -872,30 +874,32 @@ private fun LazyListScope.configurationCategoryDetail(
                 }
             }
             val allGroupSettings = ProfileSetting.entries.filter { it.group == group }
-            item {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    FilterChip(
-                        selected = !showEnabledOnly,
-                        onClick = { onShowEnabledOnlyChange(false) },
-                        label = { Text(stringResource(R.string.config_filter_all_settings)) },
-                    )
-                    FilterChip(
-                        selected = showEnabledOnly,
-                        onClick = { onShowEnabledOnlyChange(true) },
-                        label = { Text(stringResource(R.string.config_filter_enabled_only)) },
-                    )
+            if (focusedSetting == null) {
+                item {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        FilterChip(
+                            selected = !showEnabledOnly,
+                            onClick = { onShowEnabledOnlyChange(false) },
+                            label = { Text(stringResource(R.string.config_filter_all_settings)) },
+                        )
+                        FilterChip(
+                            selected = showEnabledOnly,
+                            onClick = { onShowEnabledOnlyChange(true) },
+                            label = { Text(stringResource(R.string.config_filter_enabled_only)) },
+                        )
+                    }
                 }
             }
             val groupSettings =
-                if (showEnabledOnly) {
-                    allGroupSettings.filter { config.settings[it] == true }
-                } else {
-                    allGroupSettings
+                when {
+                    focusedSetting != null -> allGroupSettings.filter { it.label() == focusedSetting }
+                    showEnabledOnly -> allGroupSettings.filter { config.settings[it] == true }
+                    else -> allGroupSettings
                 }
-            if (groupSettings.isEmpty() && showEnabledOnly) {
+            if (groupSettings.isEmpty() && showEnabledOnly && focusedSetting == null) {
                 item {
                     DashboardSectionCard(contentPadding = 12.dp) {
                         Text(
@@ -942,6 +946,7 @@ private fun LazyListScope.configurationCategoryDetail(
                     }
                 }
             }
+            if (focusedSetting != null && focusedSetting != R.string.config_retention && focusedSetting != R.string.config_location) return
             when (group) {
                 ProfileGroup.SECURITY -> Unit
                 ProfileGroup.PRIVACY -> {
@@ -1012,39 +1017,34 @@ private fun LazyListScope.configurationCategoryDetail(
                     val canEdit = profileRole.canEditConfiguration()
                     item {
                         DashboardSectionCard(contentPadding = 4.dp) {
-                            val retention = config.retentionSeconds
-                            val retentionText =
-                                if (retention != null) {
-                                    pluralStringResource(
-                                        R.plurals.config_seconds,
-                                        retention.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                                        retention,
-                                    )
-                                } else {
-                                    stringResource(R.string.configuration_unavailable)
-                                }
-                            ValueRow(stringResource(R.string.config_retention), retentionText)
-                            if (canEdit && onOpenRetention != null) {
-                                TextButton(
-                                    onClick = onOpenRetention,
-                                    enabled = !isBusy,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                ) {
-                                    Text(stringResource(R.string.config_retention_edit))
+                            if (focusedSetting != R.string.config_location) {
+                                ValueRow(stringResource(R.string.config_retention), retentionLabel(config.retentionSeconds))
+                                if (canEdit && onOpenRetention != null) {
+                                    TextButton(
+                                        onClick = onOpenRetention,
+                                        enabled = !isBusy,
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                    ) {
+                                        Text(stringResource(R.string.config_retention_edit))
+                                    }
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            ValueRow(
-                                stringResource(R.string.config_location),
-                                config.logLocation ?: stringResource(R.string.configuration_unavailable),
-                            )
-                            if (canEdit && onOpenLocation != null) {
-                                TextButton(
-                                    onClick = onOpenLocation,
-                                    enabled = !isBusy,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                ) {
-                                    Text(stringResource(R.string.config_location_edit))
+                            if (focusedSetting == null) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            }
+                            if (focusedSetting != R.string.config_retention) {
+                                ValueRow(
+                                    stringResource(R.string.config_location),
+                                    config.logLocation ?: stringResource(R.string.configuration_unavailable),
+                                )
+                                if (canEdit && onOpenLocation != null) {
+                                    TextButton(
+                                        onClick = onOpenLocation,
+                                        enabled = !isBusy,
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                    ) {
+                                        Text(stringResource(R.string.config_location_edit))
+                                    }
                                 }
                             }
                         }

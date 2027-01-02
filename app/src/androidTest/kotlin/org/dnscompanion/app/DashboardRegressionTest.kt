@@ -133,6 +133,14 @@ class DashboardRegressionTest {
             scrollTo(allDevices)
             compose.onNodeWithText(allDevices).performClick()
             compose.onNodeWithText("Fixture laptop").performClick()
+            val activity = label(R.string.device_activity_title)
+            scrollTo(activity)
+            compose.onNodeWithText(activity).performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodesWithText("popular.example", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("popular.example", substring = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(label(R.string.logs_detail_close)).performClick()
             scrollTo(label(R.string.analytics_blocked_trend))
             val spike = "blocked queries: 90"
             compose.waitUntil(timeoutMillis = 5_000) {
@@ -141,6 +149,18 @@ class DashboardRegressionTest {
             compose.onNodeWithContentDescription(spike, substring = true).performClick()
             compose.onNodeWithTag("tab-logs").assertIsSelected()
             assertResult("spike.${homeProfile.logDomain}", listOf(workPrimary.logDomain))
+            val saveFilter = label(R.string.logs_favorite_save)
+            scrollTo(saveFilter)
+            compose.onNodeWithText(saveFilter).performClick()
+            val reset = label(R.string.logs_reset_filters)
+            scrollTo(reset)
+            compose.onNodeWithText(reset).performClick()
+            assertResult(homeProfile.logDomain, listOf(workPrimary.logDomain))
+            val favorites = label(R.string.logs_favorites)
+            scrollTo(favorites)
+            compose.onNodeWithText(favorites).performClick()
+            compose.onNodeWithText(label(R.string.logs_favorite_open)).performClick()
+            assertResult("favorite.${homeProfile.logDomain}", listOf(workPrimary.logDomain))
 
             openAccountsFromLogs()
             compose.onNodeWithText(fixtures.work.label).performClick()
@@ -203,8 +223,7 @@ class DashboardRegressionTest {
         expected: String,
         staleValues: List<String>,
     ) {
-        waitForText(expected)
-        scrollTo(expected)
+        compose.waitUntil(timeoutMillis = 5_000) { runCatching { scrollTo(expected) }.isSuccess }
         compose.onNodeWithText(expected).assertIsDisplayed()
         staleValues.forEach { compose.onNodeWithText(it).assertDoesNotExist() }
     }
@@ -324,6 +343,10 @@ private class DashboardFixtures {
             emptyList<String>() -> """{"id":"${profile.id}","name":"${profile.configurationName}"}"""
             listOf("analytics", "status") -> """[{"id":"default","name":"${profile.analyticsLabel}","queries":42}]"""
             listOf("analytics", "devices") -> """[{"id":"fixture-laptop","name":"Fixture laptop","queries":90}]"""
+            listOf("analytics", "domains") -> {
+                if (request.url.queryParameter("device") != "fixture-laptop") return "[]"
+                """[{"domain":"popular.example","queries":90}]"""
+            }
             listOf("analytics", "status;series") -> {
                 val from = request.url.queryParameter("from") ?: return null
                 val interval = request.url.queryParameter("interval")?.toLongOrNull() ?: return null
@@ -349,6 +372,7 @@ private class DashboardFixtures {
                             "spike.${profile.logDomain}"
                         }
                         search != null -> "related.${profile.logDomain}"
+                        status == "blocked" && request.url.queryParameter("device") == "fixture-laptop" -> "favorite.${profile.logDomain}"
                         else -> profile.logDomain
                     }
                 """

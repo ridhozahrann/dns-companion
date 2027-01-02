@@ -50,6 +50,7 @@ import org.dnscompanion.app.accounts.domain.BulkTargetPreflight
 import org.dnscompanion.app.accounts.domain.BulkTargetStatus
 import org.dnscompanion.app.accounts.domain.MAX_BACKUP_BYTES
 import org.dnscompanion.app.accounts.domain.MutationStepStatus
+import org.dnscompanion.app.accounts.domain.PlannedPresetOperation
 import org.dnscompanion.app.accounts.domain.PresetImportResult
 import org.dnscompanion.app.accounts.domain.PresetManifest
 import org.dnscompanion.app.accounts.domain.PresetOperation
@@ -258,26 +259,7 @@ internal fun PresetsDialog(
                                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     )
-                                    val operation = step.operation
-                                    if (operation is PresetOperation.SetBoolean) {
-                                        Text(operation.path, style = MaterialTheme.typography.bodySmall)
-                                        val before =
-                                            when (step.previousBoolean) {
-                                                true -> R.string.config_enabled
-                                                false -> R.string.config_disabled
-                                                null -> R.string.presets_review_unknown
-                                            }
-                                        val after = if (operation.value) R.string.config_enabled else R.string.config_disabled
-                                        Text(
-                                            stringResource(
-                                                R.string.presets_review_transition,
-                                                stringResource(before),
-                                                stringResource(after),
-                                            ),
-                                        )
-                                    } else {
-                                        Text(step.summary, style = MaterialTheme.typography.bodySmall)
-                                    }
+                                    PresetChangeText(step)
                                 }
                             }
                             if (index < currentPreview.planned.lastIndex) {
@@ -389,6 +371,7 @@ internal fun BulkEditDialog(
     onDismiss: () -> Unit,
     operationError: AccountError? = null,
     fullScreen: Boolean = false,
+    accountLabel: String? = null,
 ) {
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedPreset by remember { mutableStateOf(presets.firstOrNull()) }
@@ -482,6 +465,8 @@ internal fun BulkEditDialog(
                 DashboardSectionCard(contentPadding = 12.dp) {
                     reviewed.forEachIndexed { index, entry ->
                         val name = entry.profile.name ?: entry.profile.scope.profileId.value
+                        val preview = entry.preview
+                        var showDetails by remember(reviewed, entry.profile.scope) { mutableStateOf(false) }
                         val badgeText =
                             if (entry.canApply) {
                                 stringResource(R.string.presets_planned_count, entry.preview?.planned?.size ?: 0)
@@ -494,7 +479,11 @@ internal fun BulkEditDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(
+                                    accountLabel?.let { stringResource(R.string.presets_review_target, name, it) } ?: name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 StatusPill(
                                     text = badgeText,
                                     containerColor =
@@ -517,6 +506,28 @@ internal fun BulkEditDialog(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                            if (preview != null) {
+                                val matches = preview.skipped.count { it.alreadyMatches }
+                                Text(
+                                    stringResource(
+                                        R.string.presets_review_summary,
+                                        preview.planned.size,
+                                        matches,
+                                        preview.skipped.size - matches,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                TextButton(onClick = { showDetails = !showDetails }) {
+                                    Text(stringResource(if (showDetails) R.string.bulk_hide_review else R.string.bulk_show_review))
+                                }
+                                if (showDetails) {
+                                    preview.highRiskReasons.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
+                                    preview.planned.forEach { PresetChangeText(it) }
+                                    preview.skipped.forEach {
+                                        Text("${it.description} — ${it.reason}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                             }
                         }
                         if (index < reviewed.lastIndex) {
@@ -596,5 +607,23 @@ internal fun BulkEditDialog(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun PresetChangeText(step: PlannedPresetOperation) {
+    val operation = step.operation
+    if (operation is PresetOperation.SetBoolean) {
+        Text(operation.path, style = MaterialTheme.typography.bodySmall)
+        val before =
+            when (step.previousBoolean) {
+                true -> R.string.config_enabled
+                false -> R.string.config_disabled
+                null -> R.string.presets_review_unknown
+            }
+        val after = if (operation.value) R.string.config_enabled else R.string.config_disabled
+        Text(stringResource(R.string.presets_review_transition, stringResource(before), stringResource(after)))
+    } else {
+        Text(step.summary, style = MaterialTheme.typography.bodySmall)
     }
 }

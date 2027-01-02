@@ -457,6 +457,10 @@ class WelcomeNavigationTest {
 
         compose.onNodeWithText("abc123.dns.nextdns.io").assertIsDisplayed()
         compose.onNodeWithText(compose.activity.getString(R.string.setup_manual_disclaimer)).assertIsDisplayed()
+        compose.onNodeWithText("45.90.28.0").assertDoesNotExist()
+        compose.onNodeWithText(compose.activity.getString(R.string.setup_check_status)).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(compose.activity.getString(R.string.setup_advanced_show)).performScrollTo().performClick()
+        compose.onNodeWithText("45.90.28.0").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -705,7 +709,7 @@ class WelcomeNavigationTest {
     }
 
     @Test
-    fun configGlobalSearchFiltersAndTogglesSetting() {
+    fun configGlobalSearchOpensAndTogglesMatchingSetting() {
         val scope = ProfileScope(AccountId("synthetic-search"), ProfileId("search-1"))
         val configuration =
             ProfileConfiguration(
@@ -732,7 +736,9 @@ class WelcomeNavigationTest {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(searchLabel))
         compose.onNodeWithText(searchLabel).performTextInput("cryptojacking")
         val settingLabel = compose.activity.getString(R.string.config_cryptojacking)
-        compose.onNodeWithText(settingLabel).assertIsDisplayed()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(settingLabel))
+        compose.onNodeWithText(settingLabel).performClick()
+        compose.onNodeWithText(compose.activity.getString(R.string.config_categories_back)).assertIsDisplayed()
         compose.onNode(isToggleable()).performClick()
         compose.runOnIdle { assertEquals(listOf(ProfileSetting.CRYPTOJACKING to true), toggled) }
     }

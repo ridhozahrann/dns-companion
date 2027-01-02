@@ -18,6 +18,8 @@ The preset picker links to the pinned guide and license. Schema v1 exports retai
 
 The full-screen preview scrolls to the selected preset's review. The review shows its target account and profile, counts changes, matches, and skipped entries, and shows the previous and proposed value for supported switches. The bundled references and their pinned revisions are shared by the picker, exports, and bulk tools. Applying a preset still requires an explicit action.
 
+Bulk preflight includes the same counts and an expandable review for each target, including prior values for supported switches, skipped reasons, and high-risk notes.
+
 ## Manifest (illustrative custom synthetic example; NOT upstream preset)
 ```json
 {

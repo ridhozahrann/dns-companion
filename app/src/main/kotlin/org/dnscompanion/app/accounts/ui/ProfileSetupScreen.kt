@@ -3,7 +3,9 @@
 package org.dnscompanion.app.accounts.ui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,10 +41,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import org.dnscompanion.app.R
 import org.dnscompanion.app.accounts.domain.AccountError
+import org.dnscompanion.app.accounts.domain.PrivateDnsStatus
 import org.dnscompanion.app.accounts.domain.ProfileRef
 import org.dnscompanion.app.accounts.domain.ProfileSetupInfo
+import org.dnscompanion.app.accounts.domain.privateDnsStatus
 import org.dnscompanion.app.ui.BackActionButton
 import org.dnscompanion.app.ui.DashboardSectionCard
 import org.dnscompanion.app.ui.ProfileHeaderCard
@@ -74,6 +79,13 @@ internal fun ProfileSetupScreen(
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
     var settingsUnavailable by remember { mutableStateOf(false) }
+    var advanced by remember(profile.scope) { mutableStateOf(false) }
+    val expectedHostname = (state as? ProfileSetupState.Ready)?.info?.privateDnsHostname
+    var connection by remember(profile.scope, expectedHostname) { mutableStateOf(PrivateDnsStatus.UNAVAILABLE) }
+    LifecycleResumeEffect(expectedHostname) {
+        if (expectedHostname != null) connection = readPrivateDnsStatus(context, expectedHostname)
+        onPauseOrDispose { }
+    }
 
     Column(
         modifier =
@@ -181,26 +193,46 @@ internal fun ProfileSetupScreen(
                         )
                     }
                 }
+                DashboardSectionCard {
+                    Text(stringResource(R.string.setup_status_heading), style = MaterialTheme.typography.titleMedium)
+                    val statusLabel =
+                        when (connection) {
+                            PrivateDnsStatus.MATCHES -> R.string.setup_status_matches
+                            PrivateDnsStatus.DIFFERENT -> R.string.setup_status_different
+                            PrivateDnsStatus.NO_NAMED_PROVIDER -> R.string.setup_status_no_named_provider
+                            PrivateDnsStatus.UNAVAILABLE -> R.string.setup_status_unavailable
+                        }
+                    Text(stringResource(statusLabel), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    Text(stringResource(R.string.setup_status_scope), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { connection = readPrivateDnsStatus(context, info.privateDnsHostname) }) {
+                        Text(stringResource(R.string.setup_check_status))
+                    }
+                }
                 if (info.ipv4.isNotEmpty() || info.ipv6.isNotEmpty() || info.dnscrypt != null) {
                     DashboardSectionCard {
-                        if (info.ipv4.isNotEmpty()) {
-                            Text(stringResource(R.string.setup_ipv4_label), style = MaterialTheme.typography.titleSmall)
-                            info.ipv4.forEach {
-                                Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
-                            }
+                        TextButton(onClick = { advanced = !advanced }) {
+                            Text(stringResource(if (advanced) R.string.setup_advanced_hide else R.string.setup_advanced_show))
                         }
-                        if (info.ipv6.isNotEmpty()) {
-                            Text(stringResource(R.string.setup_ipv6_label), style = MaterialTheme.typography.titleSmall)
-                            info.ipv6.forEach {
-                                Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+                        if (advanced) {
+                            if (info.ipv4.isNotEmpty()) {
+                                Text(stringResource(R.string.setup_ipv4_label), style = MaterialTheme.typography.titleSmall)
+                                info.ipv4.forEach {
+                                    Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+                                }
                             }
-                        }
-                        if (info.dnscrypt != null) {
-                            Text(stringResource(R.string.setup_dnscrypt_label), style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                info.dnscrypt,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            )
+                            if (info.ipv6.isNotEmpty()) {
+                                Text(stringResource(R.string.setup_ipv6_label), style = MaterialTheme.typography.titleSmall)
+                                info.ipv6.forEach {
+                                    Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace))
+                                }
+                            }
+                            if (info.dnscrypt != null) {
+                                Text(stringResource(R.string.setup_dnscrypt_label), style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    info.dnscrypt,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                                )
+                            }
                         }
                     }
                 }
@@ -208,4 +240,18 @@ internal fun ProfileSetupScreen(
             }
         }
     }
+}
+
+private fun readPrivateDnsStatus(
+    context: Context,
+    expectedHostname: String,
+): PrivateDnsStatus {
+    val manager = context.getSystemService(ConnectivityManager::class.java) ?: return PrivateDnsStatus.UNAVAILABLE
+    val properties =
+        try {
+            manager.activeNetwork?.let(manager::getLinkProperties)
+        } catch (_: SecurityException) {
+            null
+        } ?: return PrivateDnsStatus.UNAVAILABLE
+    return privateDnsStatus(expectedHostname, true, properties.isPrivateDnsActive, properties.privateDnsServerName)
 }

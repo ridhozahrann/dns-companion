@@ -19,4 +19,6 @@ DNS Companion does not operate a backend, ads, analytics/telemetry, user trackin
 | Membership emails, IPs, device names | display | avoid persistence and diagnostics |
 | Local preferences | UI | DataStore, no advertising ID |
 
+Private DNS status reads the active Android link through the normal `ACCESS_NETWORK_STATE` permission. It sends no probe and stores no network information. Saved Logs filters store only the status and device ID chosen by the user in private preferences scoped by account and profile. Removing a local account also removes its saved filter entries.
+
 No background log polling. App may use Internet permission and open system settings/file picker via intents. No contacts, broad storage, location, VPN or device admin permissions. Export through Storage Access Framework, user selects path; warn exported files are outside application protection. Remove account after confirmation clears associated local secret/cache/snapshots; remote profile untouched. Provide clear-all-local-data option with review. No browser histories in crash reports; no automatic upload to maintainers. Remote provider processing remains governed by NextDNS policies; never imply app changes retention unless user changes profile settings. See [Security](../SECURITY.md).

@@ -130,6 +130,8 @@ The [account increment's hosted run](https://github.com/ridhozahrann/dns-compani
 
 ## Phase 6 polish checks
 
+Config search tests navigate to the matching control and verify edit routing. Setup tests verify hostname guidance, collapsible advanced resolver details, and local hostname status classification. The synthetic dashboard test covers device summaries and reapplying a saved device and status filter.
+
 The screenshot gallery writes synthetic PNGs to the Android Gradle Plugin's instrumentation output directory. Android checks uploads them as `dns-companion-screenshots`. The dashboard regression opens a blocked query from Home, checks the API-provided rule name and matched domain, and verifies the related request carries the blocked status and investigated domain while using the selected account's synthetic credential.
 
 Compose tests exercise the five tabs, the empty profile states, Back from a primary tab, About under More, and cancellation of a synthetic live log stream when the Logs page leaves composition.

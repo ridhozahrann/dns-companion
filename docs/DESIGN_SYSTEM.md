@@ -26,4 +26,6 @@ System sans via custom `DnsTypography` scale (`headlineMedium` 28sp down to `lab
 - `DnsShieldArtwork` & `MascotMood`: Compose `Canvas` Soft-Gloss Chibi Shield mascot inside tonal radar rings matching the adaptive launcher icon (`HAPPY` welcome, `CALM` all-clear recently blocked, `CURIOUS` empty/search states).
 
 ## Motion, icons & accessibility
+
+Orion Store's My Apps and App Details screens informed two patterns used here. Saved filters use compact action chips near the query list. Device Activity has a tonal identity header and one fixed primary action followed by a secondary close action. [Orion Store screenshots](https://github.com/RookieEnough/Orion-Store#screenshots)
 Subtle `fadeIn(150ms)` / `fadeOut(120ms)` tab transitions in `NavHost`. Original stroke-based XML vector drawables under `app/src/main/res/drawable/ic_ui_*.xml`. Statuses use icon + text, never color alone. Never fabricate `0` for missing analytics data. Dark mode, landscape, TalkBack headings/live regions, and 200% font scale are covered by instrumentation tests.

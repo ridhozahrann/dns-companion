@@ -92,6 +92,7 @@ internal fun MorePage(
     onLocalDataCleared: () -> Unit = {},
     appearance: AppearanceSettings = AppearanceSettings(),
     onAppearanceChange: (AppearanceSettings) -> Unit = {},
+    onQuickSwitchProfile: (() -> Unit)? = null,
 ) {
     val profile = state.selectedProfile
     val account = state.workspace?.activeAccount
@@ -117,21 +118,26 @@ internal fun MorePage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         PageHeading(R.string.tab_more)
+        if (profile != null && account != null) {
+            CompactProfileBar(profile, account.label, onAccounts, enabled = !state.busy, onQuickSwitch = onQuickSwitchProfile)
+        }
         GroupLabel(R.string.dashboard_manage_group)
         DashboardSectionCard(contentPadding = 0.dp) {
-            CategoryRowItem(
-                iconRes = R.drawable.ic_ui_accounts,
-                title = stringResource(R.string.dashboard_manage_profiles),
-                subtitle = stringResource(R.string.more_desc_accounts),
-                enabled = !state.busy,
-                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                onClick = onAccounts,
-            )
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 70.dp, end = 16.dp),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-            )
+            if (profile == null || account == null) {
+                CategoryRowItem(
+                    iconRes = R.drawable.ic_ui_accounts,
+                    title = stringResource(R.string.dashboard_manage_profiles),
+                    subtitle = stringResource(R.string.more_desc_accounts),
+                    enabled = !state.busy,
+                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    onClick = onAccounts,
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+            }
             CategoryRowItem(
                 iconRes = R.drawable.ic_ui_dns,
                 title = stringResource(R.string.setup_open_action),
@@ -279,7 +285,7 @@ internal fun MorePage(
         key(activeTool) {
             val close = { selectedTool = null }
             if (activeTool == MoreTool.BULK && account != null) {
-                BulkTool(accounts, account.id, profiles, close)
+                BulkTool(accounts, account.id, account.label, profiles, close)
             } else if (profile != null && account != null) {
                 when (activeTool) {
                     MoreTool.SHARING -> SharingTool(accounts, profile, close)
@@ -628,6 +634,7 @@ private fun SharingTool(
 private fun BulkTool(
     accounts: AccountsViewModel,
     accountId: AccountId,
+    accountLabel: String,
     profiles: List<ProfileRef>,
     onClose: () -> Unit,
 ) {
@@ -653,6 +660,7 @@ private fun BulkTool(
     }
 
     BulkEditDialog(
+        accountLabel = accountLabel,
         profiles = profiles,
         presets = accounts.curatedPresets(),
         preflight = preflight,

@@ -145,8 +145,12 @@ fun DnsCompanionApp(
     val selectProfile = { navController.navigate(ACCOUNTS) { launchSingleTop = true } }
     val openSetup = { navController.navigate(PROFILE_SETUP) { launchSingleTop = true } }
     val accountProfiles = state.activeProfiles?.profiles.orEmpty()
+    val knownAccounts = state.workspace?.accounts?.map { it.id }
+    LaunchedEffect(knownAccounts) {
+        if (knownAccounts != null) LogFavoritePreferences.retainAccounts(context, knownAccounts)
+    }
     val quickSwitchCallback: (() -> Unit)? =
-        if (accountProfiles.size > 1) {
+        if (accountProfiles.isNotEmpty()) {
             { showProfileSwitcher = true }
         } else {
             null
@@ -373,6 +377,7 @@ fun DnsCompanionApp(
                                 onSelectProfile = selectProfile,
                                 read = { accounts.readAnalytics(profile.scope, it) },
                                 readDevices = { loadDevices(profile) },
+                                readDeviceLogs = { accounts.readLogs(profile.scope, it) },
                                 onQuickSwitchProfile = quickSwitchCallback,
                                 onOpenBucket = { history ->
                                     if (state.selectedScope == profile.scope) {
@@ -419,6 +424,7 @@ fun DnsCompanionApp(
                                     selectTab(DashboardTab.CONFIG)
                                 },
                                 onShowMessage = showMessage,
+                                readDeviceAnalytics = { accounts.readAnalytics(profile.scope, it) },
                             )
                         }
                     }
@@ -427,6 +433,7 @@ fun DnsCompanionApp(
                             MorePage(
                                 state = state,
                                 accounts = accounts,
+                                onQuickSwitchProfile = quickSwitchCallback,
                                 onAccounts = selectProfile,
                                 onSetup = openSetup,
                                 onAbout = { navController.navigate(ABOUT) { launchSingleTop = true } },

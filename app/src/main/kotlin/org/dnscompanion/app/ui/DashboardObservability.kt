@@ -5,6 +5,7 @@ package org.dnscompanion.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -17,6 +18,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -48,6 +50,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,6 +64,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -129,12 +133,14 @@ internal fun AnalyticsTab(
     readDevices: (suspend () -> List<AnalyticsEntry>)? = null,
     onQuickSwitchProfile: (() -> Unit)? = null,
     onOpenBucket: ((LogsQuery) -> Unit)? = null,
+    readDeviceLogs: (suspend (LogsQuery) -> LogPage)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(AnalyticsRange.DAY) }
     var dimension by remember { mutableStateOf(AnalyticsDimension.STATUS) }
     var devices by remember(profile.scope) { mutableStateOf<List<AnalyticsEntry>>(emptyList()) }
     var selectedDeviceId by remember(profile.scope) { mutableStateOf<String?>(null) }
+    var showDeviceActivity by remember(profile.scope, selectedDeviceId) { mutableStateOf(false) }
     var query by remember { mutableStateOf<AnalyticsQuery?>(null) }
     var page by remember { mutableStateOf<AnalyticsPage?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -271,6 +277,11 @@ internal fun AnalyticsTab(
                                 },
                             )
                         }
+                        if (selectedDeviceId != null && readDeviceLogs != null && onOpenBucket != null) {
+                            TextButton(onClick = { showDeviceActivity = true }) {
+                                Text(stringResource(R.string.device_activity_title))
+                            }
+                        }
                         TextButton(onClick = { refresh() }, enabled = !loading) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_ui_refresh),
@@ -387,6 +398,20 @@ internal fun AnalyticsTab(
             }
         }
     }
+    val activityDevice = selectedDeviceId
+    if (showDeviceActivity && activityDevice != null && readDeviceLogs != null && onOpenBucket != null) {
+        DeviceActivitySheet(
+            deviceId = activityDevice,
+            deviceLabel = devices.firstOrNull { it.id == activityDevice }?.label ?: activityDevice,
+            readAnalytics = read,
+            readLogs = readDeviceLogs,
+            onOpenHistory = { request ->
+                showDeviceActivity = false
+                onOpenBucket(request)
+            },
+            onDismiss = { showDeviceActivity = false },
+        )
+    }
 }
 
 @Composable
@@ -456,7 +481,7 @@ private fun AnalyticsStatusSummaryCard(
     }
 }
 
-private enum class LogStatus(
+internal enum class LogStatus(
     val parameter: String?,
     @get:StringRes val label: Int,
 ) {
@@ -490,6 +515,7 @@ internal fun LogsTab(
     onQuickSwitchProfile: (() -> Unit)? = null,
     onOpenConfigCategory: ((Int) -> Unit)? = null,
     onShowMessage: (String) -> Unit = {},
+    readDeviceAnalytics: (suspend (AnalyticsQuery) -> AnalyticsPage)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -510,7 +536,15 @@ internal fun LogsTab(
     var showClear by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var selectedEntry by remember { mutableStateOf<LogEntry?>(null) }
+    var writingRule by remember { mutableStateOf(false) }
     var historyWindow by remember { mutableStateOf<LogsQuery?>(null) }
+    var favorites by remember(profile.scope) { mutableStateOf(LogFavoritePreferences.load(context, profile.scope)) }
+    var showDeviceActivity by remember(profile.scope, selectedDeviceId) { mutableStateOf(false) }
+
+    fun saveFavorites(updated: List<LogFavorite>) {
+        favorites = updated
+        LogFavoritePreferences.save(context, profile.scope, updated)
+    }
 
     fun stopLive() {
         val job = liveJob
@@ -532,7 +566,8 @@ internal fun LogsTab(
     )
 
     fun load(request: LogsQuery) {
-        if (loading || clearing) return
+        if (loading || clearing || writingRule) return
+        selectedEntry = null
         query = request
         page = null
         error = null
@@ -632,7 +667,7 @@ internal fun LogsTab(
         }
 
     val live = liveJob != null
-    val canFilter = !loading && !clearing && !live
+    val canFilter = !loading && !clearing && !live && !writingRule
     val hasFilters = query?.let { it.search != null || it.device != null || it.status != null || it.from != null } == true
     val entries = if (live) liveEntries else page?.entries.orEmpty()
     val listState = rememberLazyListState()
@@ -652,7 +687,43 @@ internal fun LogsTab(
         }
     }
     val newWhileScrolled = if (live && showJumpToTop) (entries.size - seenCountAtScroll).coerceAtLeast(0) else 0
-    Box(modifier = Modifier.fillMaxSize()) {
+    val detailContent: @Composable (LogEntry) -> Unit = { entry ->
+        LogDetailSheetContent(
+            entry = entry,
+            canEdit = profile.role.canEditConfiguration() && onAddDomainRule != null,
+            onAddRule =
+                onAddDomainRule?.let { update ->
+                    { kind, domain ->
+                        writingRule = true
+                        onWriteInProgress(true)
+                        try {
+                            update(kind, domain)
+                        } finally {
+                            writingRule = false
+                            onWriteInProgress(false)
+                        }
+                    }
+                },
+            onFilterByDomain =
+                if (canFilter) {
+                    { domain ->
+                        search = domain
+                        load(newQuery(searchOverride = domain))
+                    }
+                } else {
+                    null
+                },
+            onClose = { if (!writingRule) selectedEntry = null },
+            onOpenConfigCategory = onOpenConfigCategory?.takeUnless { writingRule },
+            onShowMessage = onShowMessage,
+        )
+    }
+    LogHistoryLayout(
+        selectedEntry = selectedEntry,
+        canCloseDetail = !writingRule,
+        onCloseDetail = { if (!writingRule) selectedEntry = null },
+        detail = detailContent,
+    ) {
         PullToRefreshBox(
             isRefreshing = loading && !clearing,
             onRefresh = { if (canFilter) load(newQuery()) },
@@ -670,7 +741,7 @@ internal fun LogsTab(
                         profile = profile,
                         accountLabel = accountLabel,
                         onSelectProfile = onSelectProfile,
-                        enabled = !clearing,
+                        enabled = !clearing && !writingRule,
                         onQuickSwitch = onQuickSwitchProfile,
                     )
                 }
@@ -744,7 +815,7 @@ internal fun LogsTab(
                     ) {
                         FilledTonalButton(
                             onClick = { if (live) stopLive() else startLive() },
-                            enabled = !loading && !clearing,
+                            enabled = !loading && !clearing && !writingRule,
                             colors =
                                 if (live) {
                                     ButtonDefaults.filledTonalButtonColors(
@@ -791,13 +862,40 @@ internal fun LogsTab(
                                 },
                             )
                         }
-                        TextButton(onClick = { exporter.launch("nextdns-logs.csv") }, enabled = !clearing && !exporting) {
+                        if (selectedDeviceId != null && readDeviceAnalytics != null) {
+                            TextButton(onClick = { showDeviceActivity = true }, enabled = canFilter) {
+                                Text(stringResource(R.string.device_activity_title))
+                            }
+                        }
+                        val favorite =
+                            query?.takeIf { it.status != null || it.device != null }?.let { applied ->
+                                LogFavorite(LogStatus.entries.first { it.parameter == applied.status }, applied.device)
+                            }
+                        LogFavoriteControls(
+                            favorites = favorites,
+                            current = favorite,
+                            devices = devices,
+                            enabled = canFilter,
+                            onSave = { saveFavorites(favorites + it) },
+                            onApply = {
+                                search = ""
+                                historyWindow = null
+                                status = it.status
+                                selectedDeviceId = it.deviceId
+                                load(newQuery())
+                            },
+                            onRemove = { saveFavorites(favorites - it) },
+                        )
+                        TextButton(
+                            onClick = { exporter.launch("nextdns-logs.csv") },
+                            enabled = !clearing && !exporting && !writingRule,
+                        ) {
                             Text(stringResource(R.string.logs_export_csv))
                         }
                         if (profile.role.canEditConfiguration()) {
                             TextButton(
                                 onClick = { showClear = true },
-                                enabled = !loading && !clearing && !exporting,
+                                enabled = !loading && !clearing && !exporting && !writingRule,
                                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                             ) {
                                 Text(stringResource(R.string.logs_clear))
@@ -856,7 +954,7 @@ internal fun LogsTab(
                     }
                 }
                 items(entries) { entry ->
-                    LogRow(entry = entry, onClick = { selectedEntry = entry })
+                    LogRow(entry = entry, onClick = { if (!writingRule) selectedEntry = entry })
                 }
                 if (!live && !loading && !clearing) {
                     val nextCursor = page?.nextCursor?.takeUnless { it == query?.cursor }
@@ -864,6 +962,7 @@ internal fun LogsTab(
                         item {
                             FilledTonalButton(
                                 onClick = { query?.copy(cursor = nextCursor)?.let(::load) },
+                                enabled = !writingRule,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(stringResource(R.string.dashboard_next_page))
@@ -910,37 +1009,23 @@ internal fun LogsTab(
         }
     }
 
-    val activeDetail = selectedEntry
-    if (activeDetail != null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { selectedEntry = null },
-            sheetState = sheetState,
-        ) {
-            LogDetailSheetContent(
-                entry = activeDetail,
-                canEdit = profile.role.canEditConfiguration() && onAddDomainRule != null,
-                onAddRule =
-                    if (onAddDomainRule != null) {
-                        { kind, domain -> onAddDomainRule(kind, domain) }
-                    } else {
-                        null
-                    },
-                onFilterByDomain =
-                    if (canFilter) {
-                        { domain ->
-                            search = domain
-                            selectedEntry = null
-                            load(newQuery(searchOverride = domain))
-                        }
-                    } else {
-                        null
-                    },
-                onClose = { selectedEntry = null },
-                onOpenConfigCategory = onOpenConfigCategory,
-                onShowMessage = onShowMessage,
-            )
-        }
+    val activityDevice = selectedDeviceId
+    if (showDeviceActivity && activityDevice != null && readDeviceAnalytics != null) {
+        DeviceActivitySheet(
+            deviceId = activityDevice,
+            deviceLabel = devices.firstOrNull { it.id == activityDevice }?.label ?: activityDevice,
+            readAnalytics = readDeviceAnalytics,
+            readLogs = read,
+            onOpenHistory = { request ->
+                showDeviceActivity = false
+                selectedEntry = null
+                historyWindow = request
+                status = LogStatus.BLOCKED
+                search = ""
+                load(newQuery())
+            },
+            onDismiss = { showDeviceActivity = false },
+        )
     }
 
     if (showClear) {
@@ -1293,9 +1378,55 @@ internal fun LogDetailSheetContent(
         }
         FilledTonalButton(
             onClick = onClose,
+            enabled = !savingRule,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 16.dp),
         ) {
             Text(stringResource(R.string.logs_detail_close))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LogHistoryLayout(
+    selectedEntry: LogEntry?,
+    canCloseDetail: Boolean,
+    onCloseDetail: () -> Unit,
+    detail: @Composable (LogEntry) -> Unit,
+    history: @Composable BoxScope.() -> Unit,
+) {
+    val configuration = LocalConfiguration.current
+    val wide = configuration.screenWidthDp >= 760 && configuration.fontScale < 1.5f
+    if (wide) {
+        BackHandler(enabled = selectedEntry != null, onBack = onCloseDetail)
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1.15f).fillMaxSize(), content = history)
+            Surface(
+                modifier = Modifier.weight(1f).fillMaxSize().padding(end = 16.dp, top = 16.dp, bottom = 16.dp),
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+                if (selectedEntry != null) {
+                    detail(selectedEntry)
+                } else {
+                    Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.logs_wide_empty), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    } else {
+        Box(Modifier.fillMaxSize(), content = history)
+        if (selectedEntry != null) {
+            val canClose by rememberUpdatedState(canCloseDetail)
+            ModalBottomSheet(
+                onDismissRequest = onCloseDetail,
+                sheetState =
+                    rememberModalBottomSheetState(
+                        skipPartiallyExpanded = true,
+                        confirmValueChange = { it != SheetValue.Hidden || canClose },
+                    ),
+            ) { detail(selectedEntry) }
         }
     }
 }

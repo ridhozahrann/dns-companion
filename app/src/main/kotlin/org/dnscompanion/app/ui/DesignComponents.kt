@@ -529,6 +529,7 @@ internal fun CompactProfileBar(
                     if (onQuickSwitch != null && enabled) {
                         Modifier
                             .weight(1f)
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable(role = Role.Button, onClick = onQuickSwitch)
                     } else {
@@ -552,34 +553,26 @@ internal fun CompactProfileBar(
                             text = profile.name ?: stringResource(R.string.unnamed_profile),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = stringResource(R.string.profiles_account, accountLabel),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-                TextButton(
-                    onClick = onSelectProfile,
-                    enabled = enabled,
-                ) {
-                    Text(
-                        stringResource(R.string.dashboard_manage_profiles),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                TextButton(onClick = onSelectProfile, enabled = enabled) {
+                    Text(stringResource(R.string.dashboard_manage_profiles), style = MaterialTheme.typography.labelMedium)
+                }
                 StatusPill(
                     text = stringResource(profile.role.label()),
                     containerColor = MaterialTheme.colorScheme.secondaryContainer,

@@ -25,6 +25,12 @@ The five Material 3 tabs share one active account and profile. Config, Analytics
 
 ## Required screen anatomy
 
+Config search results show their category and current value. Selecting a result opens the relevant control in its category, with a path back to the full category. Bulk preset review shows per-profile changes, matches, and skips. The existing Yokoffing and Khanh source and license links remain in individual preset reviews.
+
+Setup follows copy hostname, open Android Settings, and check status. It refreshes the active network's reported hostname when the screen resumes. Optional resolver addresses are in an expandable advanced section.
+
+Select a device in Analytics or Logs to open a last-24-hours summary with top domains and recent blocks. Its history shortcut keeps the device and profile and opens the same window in Logs. Logs saves explicit status and device favorites per profile. Wide layouts keep the query list and details visible together. Compact layouts and large fonts use the detail sheet.
+
 **Blocked queries over time** uses the current Analytics time range and device. Select a bar with blocked queries to open Logs for that interval and the same profile and device. Logs displays the time window and retains it during refresh and paging. **Reset filters** clears the time window.
 
 Tap a query under **Recently blocked** to open its detail on Home. The domain is the heading. The result, readable rule names, and matched domain appear before diagnostic metadata when available. **View related queries** opens blocked history scoped to that account, profile, and domain. Logs distinguishes filtered empty results from empty history and offers a retry or filter reset when applicable.
